@@ -18,7 +18,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from app.modules.ingestion.chunker import Chunk, chunk_document
-from app.modules.ingestion.embedder import FastEmbedEmbedder
+from app.modules.ingestion.embedder import Embedder, FastEmbedEmbedder
 from app.modules.ingestion.service import text_to_embed
 from app.modules.ingestion.structure import extract_document
 
@@ -105,39 +105,50 @@ def score_questions(
     return Metrics(recall_at, sum(reciprocal) / len(reciprocal), ranks)
 
 
-def load_questions() -> list[Question]:
+def load_questions(path: Path = GOLDEN) -> list[Question]:
     return [
         Question(row["id"], row["question"], row["type"], row["expected_sections"])
-        for row in (json.loads(line) for line in GOLDEN.read_text().splitlines() if line.strip())
+        for row in (json.loads(line) for line in path.read_text().splitlines() if line.strip())
     ]
 
 
-def run(model: str, cache_dir: str | None) -> None:
-    document = extract_document(DATASET.read_bytes(), "text/markdown")
-    chunks: list[Chunk] = chunk_document(document)
-    embedder = FastEmbedEmbedder(model, cache_dir)
-    vectors = embedder.embed_passages([text_to_embed(chunk) for chunk in chunks])
+def embed_document(path: Path, embedder: Embedder) -> tuple[list[Chunk], list[list[float]]]:
+    """Chunk a dataset file with the real pipeline and embed every chunk."""
+    document = extract_document(path.read_bytes(), "text/markdown")
+    chunks = chunk_document(document)
+    return chunks, embedder.embed_passages([text_to_embed(chunk) for chunk in chunks])
 
-    questions = load_questions()
-    order: dict[str, list[int]] = {}
-    best_score: dict[str, tuple[float, str | None]] = {}
+
+@dataclass(frozen=True)
+class RetrievalReport:
+    chunk_labels: list[str | None]
+    metrics: Metrics
+    # Per question: its type, the score of the best chunk and that chunk's label.
+    best_scores: dict[str, tuple[str, float, str | None]]
+
+
+def evaluate_retrieval(dataset: Path, golden: Path, embedder: Embedder) -> RetrievalReport:
+    chunks, vectors = embed_document(dataset, embedder)
+    questions = load_questions(golden)
+    rankings: dict[str, list[str | None]] = {}
+    best_scores: dict[str, tuple[str, float, str | None]] = {}
     for question in questions:
         query = embedder.embed_query(question.text)
-        order[question.id] = rank_chunks(query, vectors)
-        top = order[question.id][0]
-        best_score[question.id] = (
-            sum(q * v for q, v in zip(query, vectors[top], strict=True)),
-            chunks[top].section_label,
-        )
-
-    rankings = {
-        question_id: [chunks[index].section_label for index in indexes]
-        for question_id, indexes in order.items()
-    }
+        order = rank_chunks(query, vectors)
+        rankings[question.id] = [chunks[index].section_label for index in order]
+        top = order[0]
+        score = sum(q * v for q, v in zip(query, vectors[top], strict=True))
+        best_scores[question.id] = (question.type, score, chunks[top].section_label)
     metrics = score_questions(rankings, {q.id: q.expected_sections for q in questions})
+    return RetrievalReport([chunk.section_label for chunk in chunks], metrics, best_scores)
 
+
+def run(model: str, cache_dir: str | None) -> None:
+    report = evaluate_retrieval(DATASET, GOLDEN, FastEmbedEmbedder(model, cache_dir))
+    metrics = report.metrics
     print(f"model: {model}")
-    print(f"chunks: {len(chunks)} ({', '.join(str(chunk.section_label) for chunk in chunks)})")
+    labels = ", ".join(str(label) for label in report.chunk_labels)
+    print(f"chunks: {len(report.chunk_labels)} ({labels})")
     print(f"questions with expected sections: {len(metrics.ranks)}")
     for k in KS:
         print(f"recall@{k}: {metrics.recall_at[k]:.2f}")
@@ -146,9 +157,8 @@ def run(model: str, cache_dir: str | None) -> None:
     for question_id, per_section in metrics.ranks.items():
         print(f"  {question_id}: {per_section}")
     print("\nbest score per question (raw data for choosing a cutoff in Sprint 4):")
-    for question in questions:
-        score, label = best_score[question.id]
-        print(f"  {question.id} {question.type:12} {score:.3f} chunk {label}")
+    for question_id, (question_type, score, label) in report.best_scores.items():
+        print(f"  {question_id} {question_type:12} {score:.3f} chunk {label}")
 
 
 def main() -> None:

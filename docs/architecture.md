@@ -64,7 +64,7 @@ gaplens/
   frontend/
     src/  app/  pages/  features/  components/ui/  lib/  styles/
   evals/
-    datasets/  golden/  retrieval_eval.py  run.py  results/ (gitignored)
+    datasets/  golden/  run.py  retrieval_eval.py  eval_*.py  results/ (gitignored)
 ```
 
 Files inside a module:

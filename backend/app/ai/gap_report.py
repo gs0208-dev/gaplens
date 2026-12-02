@@ -1,8 +1,6 @@
 import uuid
 
-from sqlalchemy.ext.asyncio import AsyncSession
-
-from app.ai.calls import StructuredResult, call_structured
+from app.ai.calls import CallRecorder, StructuredResult, call_structured
 from app.ai.client import LLMClient
 from app.ai.prompts import (
     GAP_REPORT_PROMPT_VERSION,
@@ -15,7 +13,7 @@ from app.core.config import get_settings
 
 
 async def generate_gap_report(
-    session: AsyncSession,
+    session: CallRecorder,
     llm: LLMClient,
     *,
     owner_id: uuid.UUID,

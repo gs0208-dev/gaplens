@@ -1,9 +1,9 @@
 import logging
 import uuid
 from dataclasses import dataclass
+from typing import Protocol
 
 from pydantic import BaseModel, ValidationError
-from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ai.client import LLMClient, LLMResponse
 from app.ai.errors import LLMError, LLMInvalidOutput, LLMTimeout
@@ -17,6 +17,14 @@ logger = logging.getLogger(__name__)
 MAX_ATTEMPTS = 2
 
 
+class CallRecorder(Protocol):
+    """Where llm_calls rows go. The app passes its AsyncSession; the evals keep rows in memory."""
+
+    def add(self, instance: object) -> None: ...
+
+    async def commit(self) -> None: ...
+
+
 @dataclass(frozen=True)
 class StructuredResult[T: BaseModel]:
     parsed: T
@@ -25,7 +33,7 @@ class StructuredResult[T: BaseModel]:
 
 
 def _record(
-    session: AsyncSession,
+    session: CallRecorder,
     *,
     owner_id: uuid.UUID,
     purpose: str,
@@ -65,7 +73,7 @@ def _validation_summary(error: ValidationError) -> str:
 
 
 async def call_structured[T: BaseModel](
-    session: AsyncSession,
+    session: CallRecorder,
     client: LLMClient,
     *,
     owner_id: uuid.UUID,

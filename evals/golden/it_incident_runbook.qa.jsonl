@@ -1,0 +1,10 @@
+{"id": "R1", "question": "How often is the status page updated during a SEV1 incident?", "type": "conflict", "expected_contains": ["30 minutes", "60 minutes"], "expected_sections": ["4.1", "5.4"], "grounded": true}
+{"id": "R2", "question": "Within how many minutes must the primary on-call engineer acknowledge a page?", "type": "answerable", "expected_contains": ["5 minutes"], "expected_sections": ["3.2"], "grounded": true}
+{"id": "R3", "question": "What does SEV1 mean?", "type": "answerable", "expected_contains": ["unavailable"], "expected_sections": ["2.1"], "grounded": true}
+{"id": "R4", "question": "Who decides when to roll back a deployment during an incident?", "type": "answerable", "expected_contains": ["incident commander"], "expected_sections": ["5.1"], "grounded": true}
+{"id": "R5", "question": "When is the incident channel archived?", "type": "answerable", "expected_contains": ["7 days"], "expected_sections": ["5.3"], "grounded": true}
+{"id": "R6", "question": "How soon must a post-incident review be written for a SEV1 incident?", "type": "answerable", "expected_contains": ["5 working days"], "expected_sections": ["6.1"], "grounded": true}
+{"id": "R7", "question": "How do on-call engineers reach production systems?", "type": "answerable", "expected_contains": ["bastion"], "expected_sections": ["7.1"], "grounded": true}
+{"id": "R8", "question": "Who is the secondary on-call engineer?", "type": "unanswerable", "expected_contains": [], "expected_sections": [], "grounded": false}
+{"id": "R9", "question": "Which monitoring tool generates the alerts?", "type": "unanswerable", "expected_contains": [], "expected_sections": [], "grounded": false}
+{"id": "R10", "question": "Which cloud provider hosts the platform?", "type": "unanswerable", "expected_contains": [], "expected_sections": [], "grounded": false}

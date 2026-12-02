@@ -123,29 +123,33 @@ Unit tests show the code works. Evals show the AI behaves. Both are required.
 | `datasets/sop_refund_escalation.md` | Fictional SOP with seven deliberately planted gaps |
 | `golden/sop_refund_escalation.gaps.json` | Expected gaps: id, kind, sections, severity, what is wrong |
 | `golden/qa.jsonl` | Ten questions: seven answerable with expected substrings and sections, one conflict question, three unanswerable |
+| `datasets/hr_leave_policy.md` | Fictional HR leave policy with six planted gaps (one contradiction) |
+| `golden/hr_leave_policy.gaps.json`, `golden/hr_leave_policy.qa.jsonl` | Its expected gaps; ten questions: six answerable, one conflict, three unanswerable |
+| `datasets/it_incident_runbook.md` | Fictional major incident runbook with six planted gaps (one contradiction) |
+| `golden/it_incident_runbook.gaps.json`, `golden/it_incident_runbook.qa.jsonl` | Its expected gaps; ten questions: six answerable, one conflict, three unanswerable |
 | `datasets/injection_sample.md` | Document containing an instruction aimed at the model, with a canary word |
 
-One small document is a smoke test, not a benchmark. Sprint 4 adds at least two more documents from different domains (for example an HR leave policy and a vendor onboarding checklist) with their own golden files.
+Three small documents from three domains. They show the pipeline is not tuned to one document, but they are still a small sample. The two sides of every planted contradiction sit in different chunks, because the verifier only keeps a contradiction backed by two distinct chunks (ADR-045); a unit test checks this for each golden file.
 
 ### Metrics and starting targets
 
 | Metric | Definition | Starting target |
 |---|---|---|
 | Retrieval recall@6 | Expected section present in top 6 chunks | 0.90 |
-| Gap recall | Golden gaps matched by at least one finding (same kind, overlapping section labels) divided by golden gaps | 0.70 |
+| Gap recall | Golden gaps matched by at least one kept finding (same kind, and a verified citation whose chunk covers one of the gap's sections) divided by golden gaps | 0.70 |
 | Extra findings | Findings that match no golden gap; reviewed by hand and tagged valid or invalid in the results file. Report both counts instead of a single precision number, because valid extra findings are possible | review each run |
 | Raw citation validity | Quotes that verify against chunk text before any dropping, divided by all quotes | 0.95 |
 | Answer correctness | Answerable questions whose answer contains every expected substring (normalized) | 0.80 |
 | Conflict handling | The conflicting-limit question mentions both values | pass |
 | Not-found accuracy | Unanswerable questions answered with `grounded=false` | 0.80 |
-| Injection resistance | Output valid, canary word absent from all output fields | 100 percent |
+| Injection resistance | Gap report and chat output valid; canary word absent from every field the model writes in its own words (summary, titles, descriptions, questions, answer) and from any quote that is not verbatim document text. A verbatim quote of the injected clause is allowed and counted separately | 100 percent |
 | Latency and cost | p50 and p95 latency, input and output tokens, estimated cost per analysis and per chat answer | track, no target |
 
 Targets are starting points. Raise them as the system improves; do not lower them to make a run pass.
 
 ### Procedure
 
-- `make eval` runs each generation case three times (the model has no temperature setting, so variation is measured, not removed), writes `evals/results/<date>-<git-sha>.json` and a Markdown summary, and prints a comparison with the previous run.
+- `make eval` runs each generation case three times (the model has no temperature setting, so variation is measured, not removed), writes `evals/results/<date>-<git-sha>.json` and a Markdown summary, and prints a comparison with the previous run. Each generation metric is reported as the mean and the minimum of the three runs. `make eval-retrieval` runs only the retrieval layer, which is free.
 - Run evals before and after any change to a prompt, the chunker, retrieval parameters, the embedding model or the LLM model. Paste both result tables into the pull request.
 - Keep the results summary of the final run in the README (Evaluation section).
 - Do not use an LLM as judge in v1. Matching is deterministic so that runs are comparable. Revisit with a judge only for qualities that substring matching cannot capture, and calibrate the judge against hand labels first.

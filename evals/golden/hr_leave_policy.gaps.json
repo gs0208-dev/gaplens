@@ -1,0 +1,47 @@
+{
+  "document": "datasets/hr_leave_policy.md",
+  "gaps": [
+    {
+      "id": "H-G1",
+      "kind": "contradiction",
+      "severity": "high",
+      "sections": ["2.4", "6.3"],
+      "what_is_wrong": "The annual leave carry-forward limit is 10 days in 2.4 and 15 days in 6.3."
+    },
+    {
+      "id": "H-G2",
+      "kind": "unclear",
+      "severity": "medium",
+      "sections": ["2.2"],
+      "what_is_wrong": "Leave must be requested with 'sufficient notice' with no number of days."
+    },
+    {
+      "id": "H-G3",
+      "kind": "unclear",
+      "severity": "medium",
+      "sections": ["3.3"],
+      "what_is_wrong": "A medical certificate is needed for 'extended' sick leave with no number of days that counts as extended."
+    },
+    {
+      "id": "H-G4",
+      "kind": "missing",
+      "severity": "medium",
+      "sections": ["4.1", "4.2"],
+      "what_is_wrong": "Parental leave covers birth only; nothing for adoption or surrogacy."
+    },
+    {
+      "id": "H-G5",
+      "kind": "unclear",
+      "severity": "medium",
+      "sections": ["6.1"],
+      "what_is_wrong": "Leave encashment on resignation follows 'company rules' that are not stated (how many days, at what rate)."
+    },
+    {
+      "id": "H-G6",
+      "kind": "missing",
+      "severity": "low",
+      "sections": ["2.3", "7.1"],
+      "what_is_wrong": "No rule for a request the manager does not answer within 3 working days, and no fallback approver when the manager or department head is away."
+    }
+  ]
+}

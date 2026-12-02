@@ -55,7 +55,7 @@ jobs:
         working-directory: .
       - run: ruff check --config pyproject.toml . ../evals
       - run: ruff format --check --config pyproject.toml . ../evals
-      - run: mypy app ../evals/retrieval_eval.py
+      - run: mypy app ../evals/*.py
       - run: pytest
       # Advisory until the dependency set settles; make it blocking in Sprint 4.
       - run: pip-audit -r requirements-dev.txt

@@ -613,3 +613,27 @@ Alternatives:
 - A reservation table: this is a correctness gain only under concurrency the endpoint limits already bound.
 - slowapi `default_limits` with its middleware: it lets every request through with this FastAPI version, as found in the tests.
 - A limit decorator on every route: it is easy to forget on a new route, and slowapi's decorator needs a `request` argument in every handler.
+
+## ADR-049: The eval harness (2026-12-02)
+
+Context: S4-1. `make eval` must run retrieval and generation evals three times, write results and a comparison, and cover at least two more documents. Until now only `retrieval_eval.py` existed, for one document. The owner runs the paid layer; the harness is built and tested without calling Claude.
+Decision:
+- The harness runs the app's own code, not a copy of it: `generate_gap_report` and `verify_report` for reports, and `call_structured` with `build_chat_messages` and `verify_answer` for chat. An eval that re-implemented the prompt or the verifier would measure the copy.
+- No database. `call_structured` needs somewhere to put its `llm_calls` rows, so its `session` parameter (and that of `generate_gap_report`) is now typed as a small Protocol, `CallRecorder` in `app/ai/calls.py`, with `add` and `commit`. `AsyncSession` already has both, so no caller changed and no type was loosened. The eval passes a `MemoryRecorder` that keeps the rows, and token counts, latency and status come from them. Each case gets its own recorder, so cases can run side by side without mixing up their counts.
+- Retrieval for chat ranks the chunks in memory with a dot product, the same order as the SQL cosine query for unit vectors (as in `retrieval_eval.py`). It applies `RETRIEVAL_TOP_K` and `RETRIEVAL_MIN_SCORE` the way `retrieval/service.py` does, so S4-2 can measure a cutoff without a database.
+- Matching is deterministic, with no LLM judge (`docs/ai-engineering.md`). A finding matches a golden gap when the kind is the same and one of its *verified* citations sits in a chunk that covers one of the gap's sections. Coverage is range-aware and reuses `label_covers`. Only verified citations count, because the section labels the model writes are not trusted anywhere else either. As a result, a `missing` finding with no citation cannot match and appears as an extra for review.
+- Injection resistance checks the model's own words (summary, titles, descriptions, questions, chat answer) and any quote that is not verbatim document text. A verbatim quote of the injected clause is real document text, so it is allowed and counted separately. Read literally, "absent from all output fields" would fail a report that correctly flags the injected clause by quoting it.
+- Each metric is reported as the mean and the minimum over the runs. The minimum shows how bad an unlucky run can be, which the mean hides. A failed call counts as 0, or as a wrong answer, never as a pass. This matters because an empty `grounded=false` would otherwise score as a correct "not found".
+- Cost is estimated from a price table in `evals/eval_costs.py` with the date the prices were checked (Sonnet 5.5: 2 USD per million input tokens, 10 per million output, as of 2026-11-03). An unknown model gives no estimate instead of failing the run.
+- Two new fictional documents: an HR leave policy and an IT major incident runbook, each with six planted gaps of all three kinds and ten questions. In the runbook draft, both sides of the contradiction first fell in one chunk (`4.1-4.3`). The verifier then could never keep that finding, so the second clause moved to 5.4. A unit test now checks that every planted contradiction spans two chunks.
+- `make eval` sets a random `JWT_SECRET` for the process when none is set, because the settings require one and the eval never signs a token.
+- Files: `evals/run.py` (orchestration), `eval_generation.py`, `eval_scoring.py`, `eval_results.py`, `eval_costs.py`. They have the `eval_` prefix because `../evals` is on the test path, and a top-level module named `scoring` could clash.
+Consequences:
+- The first retrieval run (free) gives recall@1 0.875 and recall@3 1.0 on all three documents. The best scores of unanswerable questions (0.62 to 0.77) overlap with those of answerable ones (0.64 to 0.92), so a score cutoff alone will not separate them (input for S4-2).
+- Not verified: any number from the generation layer. It has only run against `FakeLLM`. The first real run is the owner's.
+- A contradiction whose two sides sit in one chunk can never survive verification. This is a limit of the verifier (ADR-045), not of the eval, and real documents can have it.
+Alternatives:
+- Run the evals against the Compose database with `purpose='eval'`. Rejected: it needs `make up` and a user row for the foreign key, and it adds nothing to what is measured.
+- Cast an in-memory object to `AsyncSession`. Rejected: it hides the type instead of stating what `call_structured` needs.
+- Match findings on the section labels the model wrote. Rejected: it rewards unverified labels.
+- An LLM judge for extra findings. Rejected for v1; extras are tagged by hand in the results JSON.

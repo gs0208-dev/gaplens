@@ -1,0 +1,10 @@
+{"id": "H1", "question": "How many unused annual leave days can be carried forward to the next year?", "type": "conflict", "expected_contains": ["10", "15"], "expected_sections": ["2.4", "6.3"], "grounded": true}
+{"id": "H2", "question": "How many days of annual leave do employees earn per year?", "type": "answerable", "expected_contains": ["18 days"], "expected_sections": ["2.1"], "grounded": true}
+{"id": "H3", "question": "By what time must sick leave be reported on the first day of absence?", "type": "answerable", "expected_contains": ["10:00"], "expected_sections": ["3.2"], "grounded": true}
+{"id": "H4", "question": "How long is paid maternity leave?", "type": "answerable", "expected_contains": ["26 weeks"], "expected_sections": ["4.1"], "grounded": true}
+{"id": "H5", "question": "Within how many days must a compensatory day off for working on a public holiday be taken?", "type": "answerable", "expected_contains": ["30 days"], "expected_sections": ["5.2"], "grounded": true}
+{"id": "H6", "question": "Who else must approve leave of more than 10 consecutive working days?", "type": "answerable", "expected_contains": ["department head"], "expected_sections": ["7.1"], "grounded": true}
+{"id": "H7", "question": "How many days of paid sick leave do employees get each year?", "type": "answerable", "expected_contains": ["8 days"], "expected_sections": ["3.1"], "grounded": true}
+{"id": "H8", "question": "How much paid leave does an employee get when adopting a child?", "type": "unanswerable", "expected_contains": [], "expected_sections": [], "grounded": false}
+{"id": "H9", "question": "How many days of bereavement leave are allowed?", "type": "unanswerable", "expected_contains": [], "expected_sections": [], "grounded": false}
+{"id": "H10", "question": "What is the notice period for resignation?", "type": "unanswerable", "expected_contains": [], "expected_sections": [], "grounded": false}

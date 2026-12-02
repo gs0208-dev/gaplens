@@ -1,0 +1,47 @@
+{
+  "document": "datasets/it_incident_runbook.md",
+  "gaps": [
+    {
+      "id": "R-G1",
+      "kind": "contradiction",
+      "severity": "high",
+      "sections": ["4.1", "5.4"],
+      "what_is_wrong": "During a SEV1 incident the status page is updated every 30 minutes in 4.1 and every 60 minutes in 5.4."
+    },
+    {
+      "id": "R-G2",
+      "kind": "unclear",
+      "severity": "medium",
+      "sections": ["2.2"],
+      "what_is_wrong": "SEV2 depends on 'a significant number of customers' with no threshold."
+    },
+    {
+      "id": "R-G3",
+      "kind": "unclear",
+      "severity": "high",
+      "sections": ["3.3"],
+      "what_is_wrong": "An unacknowledged page 'is escalated' without saying to whom or after how long."
+    },
+    {
+      "id": "R-G4",
+      "kind": "unclear",
+      "severity": "medium",
+      "sections": ["5.2"],
+      "what_is_wrong": "An incident is resolved when the error rate is 'normal', which is not defined."
+    },
+    {
+      "id": "R-G5",
+      "kind": "missing",
+      "severity": "low",
+      "sections": ["6.2"],
+      "what_is_wrong": "Review action items have no owner and no deadline."
+    },
+    {
+      "id": "R-G6",
+      "kind": "missing",
+      "severity": "medium",
+      "sections": ["7.1"],
+      "what_is_wrong": "No emergency access procedure for when the bastion host itself is down."
+    }
+  ]
+}
