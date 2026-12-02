@@ -1,4 +1,3 @@
-import hashlib
 import re
 import unicodedata
 import uuid
@@ -10,7 +9,6 @@ from typing import Any
 from fastapi import UploadFile
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
-from starlette.concurrency import run_in_threadpool
 
 from app.core.config import get_settings
 from app.core.errors import FileTooLarge
@@ -19,7 +17,10 @@ from app.modules.audit.service import record_audit_event
 from app.modules.documents import repository
 from app.modules.documents.errors import DocumentNotFound, DocumentNotReady, DuplicateDocument
 from app.modules.documents.models import Document
-from app.modules.ingestion.validate import InspectedUpload, UploadLimits, inspect_upload
+from app.modules.ingestion.errors import PdfUnreadable
+from app.modules.ingestion.isolation import ParsingFailed, run_isolated
+from app.modules.ingestion.parsing import inspect_and_hash
+from app.modules.ingestion.validate import UploadLimits
 
 DOCUMENT_UPLOAD = "document.upload"
 DOCUMENT_DELETE = "document.delete"
@@ -61,13 +62,6 @@ def default_title(filename: str) -> str:
     return re.sub(r"\s+", " ", stem).strip()[:MAX_TITLE_LENGTH] or FALLBACK_FILENAME
 
 
-def _inspect_and_hash(
-    data: bytes, filename: str, limits: UploadLimits
-) -> tuple[InspectedUpload, str]:
-    # One worker-thread call for both CPU-bound steps, so neither blocks the event loop.
-    return inspect_upload(data, filename, limits), hashlib.sha256(data).hexdigest()
-
-
 def _violates_sha256_index(error: IntegrityError) -> bool:
     # Same approach as the email index in the auth service: read the index name from the
     # driver's exception instead of matching on message text.
@@ -93,7 +87,18 @@ async def upload_document(
     limits = UploadLimits(
         max_pages=settings.upload_max_pages, max_text_chars=settings.upload_max_text_chars
     )
-    inspected, sha256 = await run_in_threadpool(_inspect_and_hash, data, filename, limits)
+    try:
+        inspected, sha256 = await run_isolated(
+            inspect_and_hash,
+            data,
+            filename,
+            limits,
+            timeout_seconds=settings.parse_timeout_seconds,
+            memory_limit_mb=settings.parse_memory_limit_mb,
+        )
+    except ParsingFailed as error:
+        # A parser that hangs, crashes or runs out of memory reads as an unreadable file.
+        raise PdfUnreadable from error
 
     try:
         document = await repository.create_document(

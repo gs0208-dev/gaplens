@@ -637,3 +637,72 @@ Alternatives:
 - Cast an in-memory object to `AsyncSession`. Rejected: it hides the type instead of stating what `call_structured` needs.
 - Match findings on the section labels the model wrote. Rejected: it rewards unverified labels.
 - An LLM judge for extra findings. Rejected for v1; extras are tagged by hand in the results JSON.
+
+## ADR-050: Security headers, CSP, CORS and body limits (2026-12-02)
+
+Context: S4-3. `docs/security.md` listed backend headers, a frontend CSP and a CORS rule, but no response carried any security header, there was no host config for the frontend, and the body limit only covered uploads that declared `Content-Length`.
+Decision:
+- `app/core/security_headers.py` is a pure ASGI middleware, the outermost one, so error responses and rate-limit responses get the headers too. Every response gets `nosniff` and `Referrer-Policy: no-referrer`. Every `/api/v1` response gets `Cache-Control: no-store` and `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'`: all of the API is per-user data, and a JSON response never needs to load anything. HSTS only when `APP_ENV=production`, so a local HTTP setup is never pinned to HTTPS.
+- The frontend headers live in `frontend/vercel.json`, the place the host reads them. `vite.config.ts` reads the same file into `preview.headers`, so `npm run preview` serves the production CSP and the two cannot drift. A Vitest test checks every directive against `docs/security.md` and that `index.html` has no inline script.
+- `CORS_ORIGINS` is validated at start-up: each entry must be an exact `http(s)` origin with no `*`, path, query or fragment. Credentials are allowed for these origins, so a wildcard would be a hole.
+- The body limit now covers every `/api/v1` request: uploads at `UPLOAD_MAX_BYTES` plus framing, everything else at `REQUEST_MAX_BYTES` (64 KiB). It still refuses a declared `Content-Length` at once, and it also counts the bytes as they arrive. Over the cap it sends the `413` itself and tells the app the client left. Raising an exception there does not work, because FastAPI turns any error during a body read into a `400`.
+Consequences:
+- The CSP has been seen in `npm run preview` only. Whether the built app runs under it in a real browser is checked on the deployed URL in S4-6.
+- A JSON body over 64 KiB is refused. The largest real body is a chat question (at most 1,000 characters, a few KiB as JSON even fully escaped), far below it.
+Alternatives:
+- A CSP meta tag in `index.html`: it cannot set `frame-ancestors`, and headers are what the docs ask for.
+- `Cache-Control: no-store` only on auth and document routes, as first written: every API route returns user data, so a list of routes would only be something to keep up to date.
+- Leaving chunked bodies to the host's limit: the host is not chosen yet, and the app's own cap costs a few lines.
+
+## ADR-051: Parsing untrusted files in a child process (2026-12-02)
+
+Context: S4-3 had to decide on parsing isolation. pypdf ran in a worker thread at upload (type and page check) and in the background (text extraction and chunking). A crafted PDF that makes a parser loop keeps a thread busy until the process restarts, because a thread cannot be stopped, and a runaway allocation can take the whole API down. The owner chose a subprocess with a timeout.
+Decision:
+- `app/modules/ingestion/isolation.py` has one function, `run_isolated(function, *args, timeout_seconds, memory_limit_mb)`. It starts a fresh child process, sets `RLIMIT_AS` in it, runs the function and sends the outcome back through a one-way `Pipe`. The parent waits in a worker thread with a deadline. A child still alive at the deadline is killed.
+- The `spawn` start method: a clean interpreter, instead of `fork` copying the API process with its threads, open sockets and loaded embedding model.
+- Domain errors (`EncryptedPdf`, `TooManyPages` and the others) come back unchanged, so the user still sees the right message. Any other error becomes `ParsingFailed` with no message, because a parser error can quote the file. A timeout is `ParsingTimedOut`, a subclass.
+- Both call sites go through it: `inspect_and_hash` at upload, where a failure is the existing `422 pdf_unreadable`, and `prepare_chunks` in the background, where a failure marks the document failed with "This document could not be read in time. It may be damaged." The functions moved to `ingestion/parsing.py`, which imports only what parsing needs, so each child starts fast.
+- Text and Markdown go the same way, so there is one path for untrusted bytes, not two.
+- New settings: `PARSE_TIMEOUT_SECONDS` (30) and `PARSE_MEMORY_LIMIT_MB` (512).
+Consequences:
+- Measured on this machine: about 0.35 s per child start. An upload pays it twice, once in the request and once in the background, so about 0.7 s in all, 0.35 s of it while the user waits. A looping child is killed at the deadline.
+- `spawn` re-imports the parent's main module in the child. uvicorn's entry point is guarded, so this works under `uvicorn`; it was checked end to end in the container (upload, processing, ready). A script that calls `run_isolated` must keep its own code under `if __name__ == "__main__":`.
+- The memory cap relies on Linux. The embedding step still runs in the API process: it reads text the app produced, not the raw file.
+Alternatives:
+- A thread with a timeout: the caller stops waiting, but the thread keeps running.
+- `concurrent.futures.ProcessPoolExecutor`: faster after the first call, but a hung worker cannot be killed on its own, and a worker that dies breaks the pool.
+- A separate parsing service or job queue: a new service, which the project avoids at this size.
+- Keep the thread and accept the risk: the owner chose isolation.
+
+## ADR-052: Account deletion (2026-12-02)
+
+Context: S4-3. `DELETE /auth/me` was in `docs/api.md` but not built, and `docs/security.md` promises that account deletion removes all user data. The owner chose the backend and a minimal UI.
+Decision:
+- The request carries the current password, checked with the same argon2 helper as login, in a worker thread. A stolen access token alone is then not enough to wipe an account. A wrong password is `403 invalid_password`, not `401`: the frontend refreshes the session on a `401`, and the user is signed in.
+- The service writes the `account.delete` audit event and deletes the `users` row in one transaction. The foreign keys do the rest: everything the user owns cascades, and `llm_calls.owner_id` and `audit_events.actor_id` are set to null. So usage counts and the audit trail stay, without a link to the person. The audit row keeps the deleted user's id as `resource_id`, so the event can be matched to earlier ones if needed.
+- One repository method, `delete_user`. No loop over tables in the service: the schema already says what belongs to a user, and a list in code would fall behind when a table is added.
+- The refresh cookie is cleared on success. The old access token stops working because the user lookup finds no row; the refresh tokens are gone with the cascade.
+- 5 attempts per hour per user, because the endpoint checks a password.
+- UI: a "Delete account" button in the top bar opens a confirmation dialog with a password field. On success it clears the session and the query cache, as logout does, and the app shows sign-in. A wrong password shows on the field.
+Consequences:
+- Failed-login rows keep the SHA-256 of the typed email after deletion, and a background job running during deletion fails quietly. Both are accepted risks in `docs/security.md`.
+- A test fills every user-owned table and checks each is empty for that user afterwards, with another user's rows untouched.
+Alternatives:
+- Soft delete of the user: the data would outlive the request to delete it.
+- Deleting table by table in the service: more code, and easy to forget a new table.
+- No password: one stolen token could destroy everything.
+
+## ADR-053: Blocking dependency audits (2026-12-02)
+
+Context: S4-3. `pip-audit` and `npm audit` ran in CI with `continue-on-error`, and both reported findings. pip-audit: `dnspython` 2.9.1 and `opentelemetry-api` 1.45.1, both indirect runtime packages. npm audit: 10 findings, all in the dev-only ESLint toolchain; production packages were clean.
+Decision:
+- Patch upgrades through the lock: `dnspython` 2.9.2 and `opentelemetry-api` 1.45.3 (`make lock` with `--upgrade-package`). `npm audit fix` without `--force` changed only `package-lock.json`, inside the existing ranges in `package.json`.
+- `continue-on-error` is removed. pip-audit fails CI on any known vulnerability; npm audit fails on high and above.
+- Dependabot now also watches `frontend/` (npm), weekly like the others.
+- No new dependency.
+Consequences:
+- A newly published advisory can turn CI red without any code change. Fixing it comes first, as with any red build.
+- Moderate npm findings do not block; they are seen in the CI log and in Dependabot.
+Alternatives:
+- Keep the audits advisory: then nothing ever forces a fix.
+- Block npm on every level: dev-only moderate findings with no fix would block all work.

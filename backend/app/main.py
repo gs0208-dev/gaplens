@@ -16,6 +16,7 @@ from app.core.errors import register_error_handlers
 from app.core.logging import configure_logging
 from app.core.rate_limit import register_rate_limiting
 from app.core.request_id import REQUEST_ID_HEADER, RequestIdMiddleware
+from app.core.security_headers import SecurityHeadersMiddleware
 from app.db.session import SessionFactory
 from app.modules.analysis.service import sweep_stuck_analyses
 from app.modules.ingestion.service import sweep_stuck_documents
@@ -71,8 +72,10 @@ def create_app() -> FastAPI:
     # Added first, so it sits inside CORS and request id: its 413 still carries both.
     app.add_middleware(
         BodySizeLimitMiddleware,
-        path="/api/v1/documents",
-        max_bytes=settings.upload_max_bytes + MULTIPART_OVERHEAD_BYTES,
+        prefix="/api/v1",
+        max_bytes=settings.request_max_bytes,
+        upload_path="/api/v1/documents",
+        upload_max_bytes=settings.upload_max_bytes + MULTIPART_OVERHEAD_BYTES,
     )
     app.add_middleware(
         CORSMiddleware,
@@ -83,6 +86,8 @@ def create_app() -> FastAPI:
         expose_headers=[REQUEST_ID_HEADER],
     )
     app.add_middleware(RequestIdMiddleware)
+    # Outermost, so every response gets the headers, a CORS preflight included.
+    app.add_middleware(SecurityHeadersMiddleware, https_only=settings.is_production)
     register_error_handlers(app)
     register_rate_limiting(app)
 

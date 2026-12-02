@@ -110,6 +110,7 @@ Goal: a deployed, measured, defensible app.
 | S4-1 Eval harness | `make eval` runs retrieval and generation evals three times, writes results and a comparison; at least two extra documents with golden files |
 | S4-2 Calibration | `RETRIEVAL_MIN_SCORE` chosen from eval data; targets in `docs/ai-engineering.md` reviewed; results table in README |
 | S4-3 Security pass | Headers and CSP, CORS review, dependency audit blocking, parsing isolation decision, account deletion, every item in the Sprint 4 checklist |
+| S4-3a Retention | Scheduled purges from `docs/database.md`: soft-deleted documents after 30 days, expired refresh tokens after 7 days, and the other retention rules; a test per rule. Split out of S4-3 on 2026-12-02 |
 | S4-4 Reliability | Retries, stuck-job sweep, structured error pages in the UI, graceful behavior when the LLM is down |
 | S4-5 Accessibility and design review | Keyboard and screen reader pass, contrast check, light and dark themes, checklist in `docs/design-system.md` |
 | S4-6 Deploy | Backend on Render or Railway, database on Supabase or Neon, frontend on Vercel with the `/api` rewrite; environment variables set; migrations run; smoke test on the live URL |

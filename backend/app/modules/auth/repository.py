@@ -2,7 +2,7 @@ import uuid
 from dataclasses import dataclass
 from datetime import datetime
 
-from sqlalchemy import func, insert, select, update
+from sqlalchemy import delete, func, insert, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.auth.models import RefreshToken, User
@@ -147,3 +147,9 @@ async def link_replacement(
 
 async def mark_login(session: AsyncSession, user_id: uuid.UUID, logged_in_at: datetime) -> None:
     await session.execute(update(User).where(User.id == user_id).values(last_login_at=logged_in_at))
+
+
+async def delete_user(session: AsyncSession, user_id: uuid.UUID) -> None:
+    """The foreign keys do the rest: the user's own rows cascade, llm_calls and audit_events
+    keep their rows with the user id set to null (docs/database.md)."""
+    await session.execute(delete(User).where(User.id == user_id))

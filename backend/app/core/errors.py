@@ -44,6 +44,13 @@ class FileTooLarge(DomainError):
     detail = "This file is larger than the upload limit."
 
 
+class RequestTooLarge(DomainError):
+    status_code = 413
+    code = "request_too_large"
+    title = "Request too large"
+    detail = "The request body is larger than this endpoint accepts."
+
+
 def problem_response(
     request: Request,
     *,

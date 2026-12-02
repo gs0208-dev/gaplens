@@ -18,6 +18,7 @@ REGISTER_LIMIT = "5/hour"
 UPLOAD_LIMIT = "10/hour"
 CHAT_LIMIT = "30/hour"
 ANALYSIS_LIMIT = "5/hour"
+ACCOUNT_DELETE_LIMIT = "5/hour"
 EMAIL_FAILURE_LIMIT = parse("5/15minutes")
 API_LIMIT = parse("120/minute")
 

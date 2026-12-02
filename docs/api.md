@@ -29,9 +29,9 @@ Every error response uses this shape (modeled on RFC 9457 problem details):
 
 `code` is a stable machine-readable value. `detail` is safe for display. Validation errors (422) add `errors: [{ "field": "email", "message": "..." }]`. Stack traces and internal messages never appear.
 
-Error codes in use: `validation_error` (422), `email_already_registered` (409), `invalid_credentials` (401), `invalid_access_token` (401), `invalid_refresh_token` (401), `origin_not_allowed` (403), `rate_limited` (429), `internal_error` (500), `file_too_large` (413), `unsupported_file_type` (415), `document_not_ready` (409), `thread_not_found` (404), `invalid_cursor` (422), `llm_unavailable`, `llm_timeout` and `llm_invalid_output` (all 503), `encrypted_pdf`, `pdf_unreadable`, `too_many_pages`, `text_too_long` and `no_extractable_text` (all 422), `duplicate_document` (409), `document_not_found` (404), `analysis_already_running` (409), `analysis_not_found` (404), `finding_not_found` (404), `daily_budget_exceeded` (429). Add a code to this list in the same commit as the code that returns it.
+Error codes in use: `validation_error` (422), `email_already_registered` (409), `invalid_credentials` (401), `invalid_access_token` (401), `invalid_refresh_token` (401), `origin_not_allowed` (403), `invalid_password` (403), `rate_limited` (429), `internal_error` (500), `file_too_large` (413), `request_too_large` (413), `unsupported_file_type` (415), `document_not_ready` (409), `thread_not_found` (404), `invalid_cursor` (422), `llm_unavailable`, `llm_timeout` and `llm_invalid_output` (all 503), `encrypted_pdf`, `pdf_unreadable`, `too_many_pages`, `text_too_long` and `no_extractable_text` (all 422), `duplicate_document` (409), `document_not_found` (404), `analysis_already_running` (409), `analysis_not_found` (404), `finding_not_found` (404), `daily_budget_exceeded` (429). Add a code to this list in the same commit as the code that returns it.
 
-Status codes: 400 malformed input, 401 missing or invalid token, 403 request from an origin that is not allowed, 404 not found or not yours, 409 conflict (duplicate upload, analysis already running, email in use), 413 file too large, 415 unsupported file type, 422 validation, 429 rate limit, 500 unexpected, 503 dependency down.
+Status codes: 400 malformed input, 401 missing or invalid token, 403 request from an origin that is not allowed or a wrong password on account deletion, 404 not found or not yours, 409 conflict (duplicate upload, analysis already running, email in use), 413 file or body too large, 415 unsupported file type, 422 validation, 429 rate limit, 500 unexpected, 503 dependency down.
 
 ## Operations (no auth)
 
@@ -61,6 +61,8 @@ Me: needs `Authorization: Bearer <access token>`. A missing header, another sche
 Logout: needs the same allowed `Origin` as refresh (`403 origin_not_allowed` otherwise). It revokes every active token of the login that the cookie's token belongs to, even if the cookie holds an older, already-rotated token, and clears the cookie. It always returns `204`, including when the cookie is missing, unknown or already revoked, so logging out twice is harmless. An access token already issued keeps working until it expires, at most 15 minutes, so the client should drop it from memory on logout.
 
 Rate limits: login is 5 requests per minute per IP, and an email address is blocked for up to 15 minutes after 5 failed logins, from any IP. Register is 5 per hour per IP. A limited request gets `429 rate_limited` with a `Retry-After` header in seconds. For the IP limits it is the window length, an upper bound on the wait.
+
+Body size: an upload is capped at `UPLOAD_MAX_BYTES` plus multipart framing (`413 file_too_large`); every other `/api/v1` body at `REQUEST_MAX_BYTES` (default 64 KiB, `413 request_too_large`). A declared `Content-Length` over the cap is refused before reading; a body without one is counted as it arrives and cut off at the cap.
 
 On top of the limits of each route, every `/api/v1` request counts against one shared limit of 120 per minute per user (per IP without a valid token); its `Retry-After` is the seconds until the oldest counted request leaves the window. The health probes are outside `/api/v1` and never limited.
 
@@ -161,6 +163,8 @@ Messages (`GET /threads/{id}/messages`): needs the same token. Messages oldest f
 | Method | Path | Notes |
 |---|---|---|
 | DELETE | `/auth/me` | Body `{ password }`. Deletes the user and all their data. `204` |
+
+Delete account: needs `Authorization: Bearer <access token>`. Body `{ "password": "..." }`, 1 to 128 characters; unknown fields are `422`. A wrong password is `403 invalid_password`, not `401`, so a client never mistakes it for an expired session; nothing changes and no cookie is set. On success it returns `204` and clears the refresh cookie. The user row is deleted in one transaction, and the database removes everything the user owns with it: refresh tokens, documents, chunks, chat threads and messages, analyses and findings. Rows in `llm_calls` and `audit_events` stay with their user id set to null, so usage counts and the audit trail survive without a link to the person. An `account.delete` audit event is written in the same transaction. The old access token gets `401` from then on, and the old refresh token is refused. At most 5 attempts per hour per user (`429 rate_limited`).
 
 ## Versioning
 

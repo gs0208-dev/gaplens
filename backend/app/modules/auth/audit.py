@@ -6,6 +6,7 @@ LOGIN = "auth.login"
 LOGIN_FAILED = "auth.login_failed"
 LOGOUT = "auth.logout"
 REFRESH_REUSE_DETECTED = "auth.refresh_reuse_detected"
+ACCOUNT_DELETE = "account.delete"
 
 
 def email_digest(email: str) -> str:

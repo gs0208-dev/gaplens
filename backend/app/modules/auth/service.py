@@ -22,6 +22,7 @@ from app.modules.auth import audit, repository
 from app.modules.auth.errors import (
     EmailAlreadyRegistered,
     InvalidCredentials,
+    InvalidPassword,
     InvalidRefreshToken,
 )
 from app.modules.auth.models import User
@@ -187,6 +188,28 @@ async def logout(session: AsyncSession, refresh_token: str | None, *, ip: str | 
     # Only a logout that really ended a login is recorded, so a repeated one is not.
     if user_id is not None:
         await record_audit_event(session, action=audit.LOGOUT, actor_id=user_id, ip=ip)
+    await session.commit()
+
+
+async def delete_account(
+    session: AsyncSession, user: User, password: str, *, ip: str | None
+) -> None:
+    """Delete the user and everything they own, once the password is confirmed.
+
+    The audit row is written first, in the same transaction, so it exists only if the delete
+    happened. Its actor id is then set to null by the delete; the user id stays as resource_id.
+    """
+    if not await run_in_threadpool(verify_password, user.password_hash, password):
+        raise InvalidPassword
+    await record_audit_event(
+        session,
+        action=audit.ACCOUNT_DELETE,
+        actor_id=user.id,
+        ip=ip,
+        resource_type="user",
+        resource_id=user.id,
+    )
+    await repository.delete_user(session, user.id)
     await session.commit()
 
 

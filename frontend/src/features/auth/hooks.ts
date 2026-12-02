@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect } from 'react'
 
-import { fetchMe, login, logout, register, type Credentials } from './api'
+import { deleteAccount, fetchMe, login, logout, register, type Credentials } from './api'
 import { AccountCreatedError } from './errors'
 import { refreshSession } from './refresh'
 import type { TokenResponse, User } from './schemas'
@@ -41,6 +41,17 @@ export function useLogout() {
     // Signed out on this device even if the server could not be reached. Forgetting the cached
     // data matters too, so the next person on this browser never sees it.
     onSettled: () => {
+      useAuthStore.getState().clearSession()
+      queryClient.clear()
+    },
+  })
+}
+
+export function useDeleteAccount() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: deleteAccount,
+    onSuccess: () => {
       useAuthStore.getState().clearSession()
       queryClient.clear()
     },

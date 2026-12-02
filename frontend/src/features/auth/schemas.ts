@@ -34,6 +34,11 @@ export const loginFormSchema = z.object({
 })
 export type LoginFormValues = z.infer<typeof loginFormSchema>
 
+export const deleteAccountFormSchema = z.object({
+  password: loginFormSchema.shape.password,
+})
+export type DeleteAccountFormValues = z.infer<typeof deleteAccountFormSchema>
+
 export const registerFormSchema = z.object({
   email: emailField,
   password: z

@@ -430,3 +430,19 @@ async def test_a_malformed_document_id_is_a_validation_error(
     response = await api_client.get(f"{DOCUMENTS_URL}/not-a-uuid", headers=headers)
 
     assert response.status_code == 422
+
+
+async def test_a_parser_that_misses_its_deadline_is_an_unreadable_file(
+    api_client: AsyncClient,
+    headers: dict[str, str],
+    migrated_engine: AsyncEngine,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Shorter than starting the child process, so every parse times out.
+    monkeypatch.setattr(get_settings(), "parse_timeout_seconds", 0.001)
+
+    response = await upload(api_client, headers, text_pdf(["1.1 A rule."]), "rules.pdf")
+
+    assert response.status_code == 422
+    assert response.json()["code"] == "pdf_unreadable"
+    assert await document_rows(migrated_engine) == []

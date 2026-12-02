@@ -51,6 +51,7 @@ TOO_MANY_SECTIONS_MESSAGE = (
 )
 NO_TEXT_MESSAGE = "No text could be read from this document."
 STUCK_MESSAGE = "Processing did not finish. Upload the document again."
+UNREADABLE_MESSAGE = "This document could not be read in time. It may be damaged."
 
 
 class ProcessingError(Exception):
@@ -65,3 +66,9 @@ class TooManySections(ProcessingError):
 
 class NothingToStore(ProcessingError):
     safe_message = NO_TEXT_MESSAGE
+
+
+class UnreadableDocument(ProcessingError):
+    """The parser hung, crashed or ran out of memory in its child process."""
+
+    safe_message = UNREADABLE_MESSAGE

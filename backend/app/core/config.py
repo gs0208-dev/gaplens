@@ -1,7 +1,8 @@
 from functools import lru_cache
 from typing import Literal
+from urllib.parse import urlsplit
 
-from pydantic import Field, SecretStr
+from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -31,6 +32,12 @@ class Settings(BaseSettings):
     upload_max_bytes: int = 5 * 1024 * 1024
     upload_max_pages: int = 100
     upload_max_text_chars: int = 300_000
+    # Every other /api/v1 body is small JSON; this caps it, Content-Length or not.
+    request_max_bytes: int = Field(default=64 * 1024, gt=0)
+    # Parsing untrusted bytes runs in a child process that is killed after this long, with
+    # this much address space (ADR-051).
+    parse_timeout_seconds: float = Field(default=30.0, gt=0)
+    parse_memory_limit_mb: int = Field(default=512, gt=0)
 
     # The vector(384) column in document_chunks is tied to this model (docs/database.md).
     embedding_model: str = "BAAI/bge-small-en-v1.5"
@@ -62,6 +69,17 @@ class Settings(BaseSettings):
     gap_report_timeout_seconds: float = 90.0
     # Model tokens (input plus output) one user may spend per UTC day, read from llm_calls.
     daily_token_budget: int = Field(default=500_000, gt=0)
+
+    @field_validator("cors_origins")
+    @classmethod
+    def _explicit_origins(cls, origins: list[str]) -> list[str]:
+        """Credentials are allowed for these origins, so each must be one exact origin."""
+        for origin in origins:
+            parts = urlsplit(origin)
+            exact = parts.scheme in ("http", "https") and parts.netloc and "*" not in origin
+            if not exact or parts.path or parts.query or parts.fragment:
+                raise ValueError("CORS_ORIGINS entries must be exact origins like https://host")
+        return origins
 
     @property
     def is_production(self) -> bool:

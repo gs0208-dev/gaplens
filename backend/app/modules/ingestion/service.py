@@ -4,11 +4,10 @@ import uuid
 from datetime import UTC, datetime, timedelta
 
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
-from starlette.concurrency import run_in_threadpool
 
 from app.core.config import get_settings
 from app.modules.ingestion import repository
-from app.modules.ingestion.chunker import Chunk, chunk_document
+from app.modules.ingestion.chunker import Chunk
 from app.modules.ingestion.embedder import Embedder, run_in_embedding_thread
 from app.modules.ingestion.errors import (
     GENERIC_FAILURE_MESSAGE,
@@ -16,8 +15,10 @@ from app.modules.ingestion.errors import (
     NothingToStore,
     ProcessingError,
     TooManySections,
+    UnreadableDocument,
 )
-from app.modules.ingestion.structure import extract_document
+from app.modules.ingestion.isolation import ParsingFailed, run_isolated
+from app.modules.ingestion.parsing import prepare_chunks
 
 logger = logging.getLogger(__name__)
 
@@ -27,8 +28,18 @@ EMBED_BATCH_SIZE = 32
 SessionFactory = async_sessionmaker[AsyncSession]
 
 
-def _prepare_chunks(data: bytes, mime_type: str) -> list[Chunk]:
-    return chunk_document(extract_document(data, mime_type))
+async def _extract_chunks(data: bytes, mime_type: str) -> list[Chunk]:
+    settings = get_settings()
+    try:
+        return await run_isolated(
+            prepare_chunks,
+            data,
+            mime_type,
+            timeout_seconds=settings.parse_timeout_seconds,
+            memory_limit_mb=settings.parse_memory_limit_mb,
+        )
+    except ParsingFailed as error:
+        raise UnreadableDocument from error
 
 
 def text_to_embed(chunk: Chunk) -> str:
@@ -69,7 +80,7 @@ async def process_document(
 
     try:
         settings = get_settings()
-        chunks = await run_in_threadpool(_prepare_chunks, data, mime_type)
+        chunks = await _extract_chunks(data, mime_type)
         if not chunks:
             raise NothingToStore
         if len(chunks) > settings.max_chunks_per_document:

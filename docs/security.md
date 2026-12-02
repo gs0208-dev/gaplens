@@ -24,7 +24,7 @@ GapLens stores people's confidential business documents and sends them to an LLM
 | Secret leakage via git | `.env` ignored, `.env.example` placeholders only, secret scanning in CI and a pre-commit hook | 0, 4 |
 | Vulnerable dependencies | Lockfiles, `pip-audit` and `npm audit` in CI, Dependabot weekly | 0, 4 |
 | SQL injection | SQLAlchemy with bound parameters only; raw SQL via `text()` with bind parameters; never string formatting | all |
-| Denial of service through slow parsing | Parsing runs off the event loop with size and page limits; request body limit at the proxy and in the app | 2, 4 |
+| Denial of service through slow parsing | Parsing runs in a child process with a timeout and a memory cap, after size checks; every `/api/v1` body is capped in the app, with or without `Content-Length` | 2, 4 |
 | Data left behind after deletion | Cascading deletes; soft-deleted documents purged after 30 days; account deletion removes all user data | 2, 4 |
 
 ## Authentication
@@ -51,8 +51,8 @@ GapLens stores people's confidential business documents and sends them to an LLM
   - Allowed: PDF (starts with `%PDF-`), plain text and Markdown (valid UTF-8, no NUL bytes). Everything else is rejected with 415. The type comes from the bytes, never from the filename or the client's content type.
   - PDFs that are encrypted or produce no extractable text are rejected with a clear message (no OCR).
   - Duplicates (same `sha256` for the same owner) are rejected with 409.
-  - The body size is checked from `Content-Length` before the multipart body is read. A client that streams without that header is only stopped by the host's own request limit (Sprint 4).
-  - Parsing happens in a worker thread; Sprint 4 evaluates moving it to a subprocess with a timeout.
+  - The body size is checked from `Content-Length` before the multipart body is read, and the bytes that actually arrive are counted too, so a body streamed without that header is cut off at the same cap. Every other `/api/v1` body is capped at `REQUEST_MAX_BYTES` (64 KiB) the same way (`413 request_too_large`).
+  - Parsing (type check, page count, text extraction, chunking) runs in a fresh child process, never in the API process. The child gets `PARSE_MEMORY_LIMIT_MB` of address space and is killed after `PARSE_TIMEOUT_SECONDS`. A timeout, a crash or a memory error reads as an unreadable file (`422 pdf_unreadable` at upload, a failed document in the background) and its message never leaves the child (ADR-051).
 - Display strings (titles, filenames) are length-limited and treated as plain text everywhere.
 
 ## LLM-specific controls
@@ -80,6 +80,7 @@ These map to the OWASP Top 10 for LLM applications: prompt injection, sensitive 
 | `POST /documents` | 10 per hour per user |
 | `POST /documents/{id}/analyses` | 5 per hour per user |
 | `POST /documents/{id}/chat` | 30 per hour per user |
+| `DELETE /auth/me` | 5 per hour per user |
 | Every `/api/v1` route, the ones above included | 120 per minute per user, shared |
 | Model calls (chat answers, report starts) | `DAILY_TOKEN_BUDGET` tokens per user per UTC day, default 500,000 |
 
@@ -89,10 +90,10 @@ Limits are in-memory (slowapi and `limits`) while there is one backend instance.
 
 ## Transport and headers
 
-- HTTPS only in production. HSTS on responses.
-- Backend responses: `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, `Cache-Control: no-store` on auth and document endpoints.
-- Frontend (host headers): `Content-Security-Policy` with `default-src 'self'`, `script-src 'self'`, `connect-src 'self'`, `img-src 'self' data:`, `font-src 'self'`, `style-src 'self' 'unsafe-inline'` (component libraries set inline positioning styles), `frame-ancestors 'none'`, `base-uri 'self'`, `form-action 'self'`. Fonts are self-hosted, so there are no third-party requests.
-- CORS: explicit origin list from config, credentials allowed only for those origins, never `*`.
+- HTTPS only in production. HSTS (`max-age=63072000; includeSubDomains`) on backend responses when `APP_ENV=production`, and on every frontend response from the host.
+- Backend responses (`app/core/security_headers.py`): `X-Content-Type-Options: nosniff` and `Referrer-Policy: no-referrer` on every response. Every `/api/v1` response is per-user data, so all of them, not only auth and documents, also get `Cache-Control: no-store` and `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'`.
+- Frontend (host headers): `Content-Security-Policy` with `default-src 'self'`, `script-src 'self'`, `connect-src 'self'`, `img-src 'self' data:`, `font-src 'self'`, `style-src 'self' 'unsafe-inline'` (component libraries set inline positioning styles), `frame-ancestors 'none'`, `base-uri 'self'`, `form-action 'self'`. Fonts are self-hosted, so there are no third-party requests. These live in `frontend/vercel.json`; `npm run preview` serves the same headers, and a test checks the directives and that `index.html` has no inline script. The Vite dev server sends no CSP, because hot reload injects an inline script.
+- CORS: explicit origin list from config, credentials allowed only for those origins, never `*`. The settings refuse to start with an entry that is not an exact `http(s)://host[:port]` origin (a `*`, a path or a query). In production the frontend proxies `/api`, so the browser makes no cross-origin call; `CORS_ORIGINS` is still set to the frontend origin, because the refresh and logout `Origin` check reads it.
 
 ## Secrets and configuration
 
@@ -110,7 +111,7 @@ Limits are in-memory (slowapi and `limits`) while there is one backend instance.
 
 ## Containers and infrastructure
 
-- Images use a pinned minor Python tag, run as a non-root user, contain no secrets, and have a healthcheck.
+- Images use a pinned minor Python tag, run as a non-root user, contain no secrets, and have a healthcheck (`HEALTHCHECK` in the Dockerfile, against `/health/live`).
 - The database port is bound to `127.0.0.1` locally and is not exposed publicly in production.
 - Production database access uses the application role described in `docs/database.md`.
 - Backups: use the managed database's automated backups; test one restore before launch.
@@ -138,4 +139,35 @@ Limits are in-memory (slowapi and `limits`) while there is one backend instance.
 - Registration reveals whether an email is already registered (409). Revisit if the app becomes public.
 - In-memory rate limiting resets on restart and is per instance.
 - Text extraction libraries can have parser bugs; mitigated by caps and isolation, not eliminated.
+- After an account is deleted, its failed-login rows keep the SHA-256 of the email that was typed. The application role cannot delete audit rows, and a hash of a guessable email is weak protection. Purging old audit rows belongs to S4-3a.
+- A background job (ingestion or a report) that is running while its owner deletes the account fails when it tries to write; its `llm_calls` row may be lost with it. Nothing of the deleted user is left behind.
+- The parsing memory cap is `RLIMIT_AS`, which Linux enforces. The app is built and tested for Linux (the container and CI) only; on other systems the cap is not relied on.
+
+## Final review (S4-3, 2026-12-02)
+
+Every control above, checked against the code. "Moved" names the story that owns it and why.
+
+| Control | Status |
+|---|---|
+| Ownership 404 for every resource type | Done; ownership tests in `tests/api/` per resource |
+| Token, refresh rotation and login tests | Done; `test_me.py`, `test_refresh.py`, `test_login.py` |
+| Login, register, upload, chat, report, delete-account and shared limits | Done; rate-limit tests per route |
+| Upload validation (magic bytes, size, pages, text, encrypted, duplicate) | Done; `test_documents_upload.py` |
+| Body size cap without `Content-Length` | Done; `tests/unit/test_http_hardening.py` |
+| Parsing isolation with timeout and memory cap | Done; `tests/unit/test_isolation.py`, ADR-051 |
+| Backend security headers and HSTS | Done; `tests/unit/test_http_hardening.py`, ADR-050 |
+| Frontend CSP and host headers | Done in config; `frontend/src/app/hostHeaders.test.ts`. Seen in `npm run preview`, not yet in a real browser on the host (S4-6) |
+| CORS explicit origins | Done; validator tests in `test_http_hardening.py` |
+| Blocking `pip-audit` and `npm audit` | Done; CI, ADR-053 |
+| Dependabot weekly | Done; pip, npm, GitHub Actions and Docker |
+| Secret scanning | Done; gitleaks pre-commit and CI (ADR-028) |
+| Logs and audit rows hold no secrets or content | Done; log-capture tests in auth, upload, chat, report and account deletion |
+| Prompt injection controls | Done in code (ADR-045); the injection eval runs with `make eval` and its first paid run is the owner's (S4-2) |
+| Account deletion | Done; `tests/api/test_account_delete.py`, ADR-052 |
+| Container: pinned tag, non-root, no secrets, healthcheck | Done; Dockerfile |
+| Database port bound to localhost | Done; Compose |
+| Restore test of a managed backup | Moved to S4-6: it needs the managed database |
+| Trust forwarded headers only from the platform proxy | Moved to S4-6: the proxy addresses depend on the host |
+| Production database role without audit `UPDATE`/`DELETE` | Moved to S4-6: set on the managed database |
+| Purge soft-deleted documents after 30 days and other retention rules | Moved to S4-3a: needs a scheduled job, not part of this pass |
 - Document text goes to a third-party LLM provider. Acceptable for a portfolio project with fictional or non-confidential documents; do not market it for confidential data without a data processing review.

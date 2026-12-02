@@ -4,11 +4,18 @@ from fastapi import APIRouter, Cookie, Depends, Request, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import CurrentUser, require_allowed_origin
-from app.core.rate_limit import LOGIN_LIMIT, REGISTER_LIMIT, limiter
+from app.core.rate_limit import (
+    ACCOUNT_DELETE_LIMIT,
+    LOGIN_LIMIT,
+    REGISTER_LIMIT,
+    limiter,
+    user_key,
+)
 from app.db.session import get_session
 from app.modules.auth import service
 from app.modules.auth.cookies import clear_refresh_cookie, set_refresh_cookie
 from app.modules.auth.schemas import (
+    DeleteAccountRequest,
     LoginRequest,
     RegisterRequest,
     TokenResponse,
@@ -81,6 +88,21 @@ async def refresh(
 @router.get("/me")
 async def me(current_user: CurrentUser) -> UserResponse:
     return UserResponse(user=UserOut.model_validate(current_user))
+
+
+@router.delete("/me", status_code=status.HTTP_204_NO_CONTENT)
+@limiter.limit(ACCOUNT_DELETE_LIMIT, key_func=user_key)
+async def delete_me(
+    request: Request,
+    body: DeleteAccountRequest,
+    current_user: CurrentUser,
+    session: Annotated[AsyncSession, Depends(get_session)],
+) -> Response:
+    _, ip = client_details(request)
+    await service.delete_account(session, current_user, body.password, ip=ip)
+    response = Response(status_code=status.HTTP_204_NO_CONTENT)
+    clear_refresh_cookie(response)
+    return response
 
 
 @router.post(

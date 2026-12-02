@@ -2,6 +2,7 @@ import { LogOut } from 'lucide-react'
 import { Outlet, useMatches } from 'react-router'
 
 import { Button } from '@/components/ui/button'
+import { DeleteAccountDialog } from '@/features/auth/DeleteAccountDialog'
 import { useCurrentUser, useLogout } from '@/features/auth/hooks'
 import { cn } from '@/lib/utils'
 
@@ -31,6 +32,7 @@ export function AppLayout() {
         <span className="font-semibold">GapLens</span>
         <div className="flex items-center gap-4">
           <span className="text-muted-foreground">{user?.email}</span>
+          <DeleteAccountDialog />
           <Button
             variant="outline"
             size="sm"

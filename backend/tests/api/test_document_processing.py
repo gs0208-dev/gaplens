@@ -14,7 +14,9 @@ from app.modules.ingestion.errors import (
     GENERIC_FAILURE_MESSAGE,
     NO_TEXT_MESSAGE,
     TOO_MANY_SECTIONS_MESSAGE,
+    UNREADABLE_MESSAGE,
 )
+from app.modules.ingestion.isolation import ParsingTimedOut
 from tests.api.helpers import DOCUMENTS_URL, Account, audit_rows, upload
 from tests.fakes.embedder import FakeEmbedder, vector_for
 from tests.pdf_fixtures import text_pdf
@@ -234,7 +236,10 @@ async def test_too_many_chunks_fails_the_document_before_any_embedding(
 async def test_a_document_with_no_chunks_fails_with_the_no_text_message(
     api_client: AsyncClient, headers: dict[str, str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(service, "_prepare_chunks", lambda data, mime_type: [])
+    async def no_chunks(data: bytes, mime_type: str) -> list[Any]:
+        return []
+
+    monkeypatch.setattr(service, "_extract_chunks", no_chunks)
 
     document = await upload_and_fetch(api_client, headers, SOP_TEXT.encode(), "sop.md")
 
@@ -247,10 +252,10 @@ async def test_an_extraction_error_fails_the_document_without_leaking_its_messag
     monkeypatch: pytest.MonkeyPatch,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    def broken(data: bytes, mime_type: str) -> list[Any]:
+    async def broken(data: bytes, mime_type: str) -> list[Any]:
         raise ValueError(f"cannot parse {MARKER}")
 
-    monkeypatch.setattr(service, "_prepare_chunks", broken)
+    monkeypatch.setattr(service, "_extract_chunks", broken)
 
     with caplog.at_level(logging.DEBUG):
         document = await upload_and_fetch(api_client, headers, SOP_TEXT.encode(), "sop.md")
@@ -416,3 +421,16 @@ async def test_processing_writes_no_audit_event(
         "auth.login",
         "document.upload",
     ]
+
+
+async def test_a_parser_failure_in_the_background_fails_the_document_with_a_safe_message(
+    api_client: AsyncClient, headers: dict[str, str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def timed_out(*args: Any, **kwargs: Any) -> list[Any]:
+        raise ParsingTimedOut
+
+    monkeypatch.setattr(service, "run_isolated", timed_out)
+
+    document = await upload_and_fetch(api_client, headers, SOP_TEXT.encode(), "sop.md")
+
+    assert (document["status"], document["error_message"]) == ("failed", UNREADABLE_MESSAGE)

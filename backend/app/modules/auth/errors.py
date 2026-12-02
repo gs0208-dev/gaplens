@@ -28,3 +28,11 @@ class InvalidRefreshToken(DomainError):
 
     def response_headers(self) -> dict[str, str]:
         return {"Set-Cookie": expired_refresh_cookie_header()}
+
+
+class InvalidPassword(DomainError):
+    # 403, not 401: the caller is signed in, and a 401 would read as an expired session.
+    status_code = 403
+    code = "invalid_password"
+    title = "Incorrect password"
+    detail = "The password is incorrect."

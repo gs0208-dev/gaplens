@@ -32,6 +32,10 @@ export function logout() {
   return apiRequest('/auth/logout', { method: 'POST', auth: false })
 }
 
+export function deleteAccount(password: string) {
+  return apiRequest('/auth/me', { method: 'DELETE', body: { password } })
+}
+
 export async function fetchMe(): Promise<User> {
   const body = await apiRequest('/auth/me', { schema: userResponseSchema })
   return body.user
