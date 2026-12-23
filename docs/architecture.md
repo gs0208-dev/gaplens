@@ -5,8 +5,8 @@
 ```mermaid
 flowchart LR
   U[User browser] -->|HTTPS, same origin /api| V[Vercel: React app + rewrite]
-  V -->|proxy /api/*| A[FastAPI on Render]
-  A --> P[(Postgres + pgvector)]
+  V -->|proxy /api/* with origin secret| A[FastAPI on Render]
+  A --> P[(Supabase Postgres + pgvector)]
   A -->|HTTPS| L[LLM provider API]
   A --> E[fastembed ONNX model, in process]
 ```
@@ -166,4 +166,6 @@ Pagination. Keyset (cursor) pagination on list endpoints. Cursor is an opaque ba
 |---|---|---|---|
 | local | Compose `db` service | Compose `api` or local uvicorn | Vite dev server with `/api` proxy |
 | test | Postgres with pgvector in CI or Compose | pytest with httpx | Vitest |
-| production | Managed Postgres with pgvector | Render or Railway | Vercel with `/api` rewrite |
+| production | Supabase Postgres with pgvector, session pooler | Render (Docker, `render.yaml`) | Vercel, `/api` routed to Render with the origin secret |
+
+Production set-up, secrets and the smoke test: `infra/deploy.md`. The API accepts `/api/v1` requests only with the origin secret the frontend host adds, and takes the client address from the `X-Forwarded-For` that host sets (ADR-059).

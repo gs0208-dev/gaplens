@@ -299,7 +299,7 @@ How each rule is enforced (`backend/app/retention.py`, ADR-058):
 
 ## Roles and permissions
 
-Two database roles in production: an owner role that runs migrations, and an application role without superuser rights that can read and write data tables, can only `INSERT` and `SELECT` on `audit_events`, and cannot create or alter schema. Locally, Compose uses one role for simplicity.
+Two database roles in production: an owner role that runs migrations, and an application role without superuser rights that can read and write data tables, can only `INSERT` and `SELECT` on `audit_events`, and cannot create or alter schema. Locally, Compose uses one role for simplicity. In production the owner role is Supabase's `postgres`, used only from the owner's machine; the application role `gaplens_app` is created and granted by `infra/db/app_role.sql`, which is run again after every migration (ADR-059).
 
 ## Migrations
 

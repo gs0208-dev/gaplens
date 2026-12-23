@@ -1,0 +1,37 @@
+# Render Blueprint for the GapLens API (ADR-059). Steps and secrets: infra/deploy.md.
+# The region cannot be changed after the service is created; keep it next to the database.
+services:
+  - type: web
+    name: gaplens-api
+    runtime: docker
+    rootDir: backend
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    plan: free
+    region: singapore
+    healthCheckPath: /health/ready
+    # Deploy only commits whose CI run passed.
+    autoDeployTrigger: checksPass
+    buildFilter:
+      paths:
+        - backend/**
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: PORT
+        value: "8000"
+      - key: LOG_LEVEL
+        value: INFO
+      - key: ANTHROPIC_MODEL
+        value: claude-sonnet-5-5
+      - key: JWT_SECRET
+        generateValue: true
+      # Entered in the Render dashboard, never committed.
+      - key: DATABASE_URL
+        sync: false
+      - key: ORIGIN_SECRET
+        sync: false
+      - key: CORS_ORIGINS
+        sync: false
+      - key: ANTHROPIC_API_KEY
+        sync: false

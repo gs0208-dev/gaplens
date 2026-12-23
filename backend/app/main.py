@@ -14,6 +14,7 @@ from app.core.body_limit import MULTIPART_OVERHEAD_BYTES, BodySizeLimitMiddlewar
 from app.core.config import get_settings
 from app.core.errors import register_error_handlers
 from app.core.logging import configure_logging
+from app.core.origin import OriginCheckMiddleware
 from app.core.rate_limit import register_rate_limiting
 from app.core.request_id import REQUEST_ID_HEADER, RequestIdMiddleware
 from app.core.security_headers import SecurityHeadersMiddleware
@@ -90,6 +91,13 @@ def create_app() -> FastAPI:
         allow_headers=["Authorization", "Content-Type", REQUEST_ID_HEADER],
         expose_headers=[REQUEST_ID_HEADER],
     )
+    if settings.origin_secret is not None:
+        # Inside the request id middleware, so its 404 carries a request id.
+        app.add_middleware(
+            OriginCheckMiddleware,
+            prefix="/api/v1",
+            secret=settings.origin_secret.get_secret_value(),
+        )
     app.add_middleware(RequestIdMiddleware)
     # Outermost, so every response gets the headers, a CORS preflight included.
     app.add_middleware(SecurityHeadersMiddleware, https_only=settings.is_production)

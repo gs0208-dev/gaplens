@@ -2,7 +2,7 @@ from functools import lru_cache
 from typing import Literal
 from urllib.parse import urlsplit
 
-from pydantic import Field, SecretStr, field_validator
+from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -26,6 +26,9 @@ class Settings(BaseSettings):
     jwt_audience: str = "gaplens-web"
     access_token_minutes: int = 15
     refresh_token_days: int = 7
+    # Shared with the frontend host, which adds it to every proxied /api request (ADR-059).
+    # Required in production; unset locally, where there is no proxy.
+    origin_secret: SecretStr | None = Field(default=None, min_length=32)
 
     # Upload caps from docs/security.md. The text cap is also what keeps a whole document
     # inside a single LLM call (docs/ai-engineering.md).
@@ -83,6 +86,18 @@ class Settings(BaseSettings):
             if not exact or parts.path or parts.query or parts.fragment:
                 raise ValueError("CORS_ORIGINS entries must be exact origins like https://host")
         return origins
+
+    @field_validator("origin_secret", mode="before")
+    @classmethod
+    def _empty_origin_secret_is_unset(cls, value: object) -> object:
+        # .env.example ships the line empty, which means "no proxy".
+        return None if value == "" else value
+
+    @model_validator(mode="after")
+    def _production_needs_origin_secret(self) -> "Settings":
+        if self.app_env == "production" and self.origin_secret is None:
+            raise ValueError("ORIGIN_SECRET is required when APP_ENV is production")
+        return self
 
     @property
     def is_production(self) -> bool:

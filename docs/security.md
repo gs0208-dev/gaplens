@@ -86,7 +86,7 @@ These map to the OWASP Top 10 for LLM applications: prompt injection, sensitive 
 
 All of these are enforced as of Sprint 3 (S3-7). The health probes are not limited. The route limits use slowapi decorators; the shared limit is a router dependency on the same `limits` library (ADR-048). The token budget is read from `llm_calls` before each model call and can be overshot by the calls already in flight (ADR-048).
 
-Limits are in-memory (slowapi and `limits`) while there is one backend instance. With more than one instance, move counters to Postgres or Redis. Behind a proxy, trust forwarded headers only from the platform's proxy addresses so IP limits cannot be spoofed.
+Limits are in-memory (slowapi and `limits`) while there is one backend instance. With more than one instance, move counters to Postgres or Redis. Behind the proxy, the client address is trusted only on requests that carry the origin secret the frontend host adds; that host overwrites `X-Forwarded-For` with the real client address, and a direct call to the backend without the secret is a 404 (ADR-059).
 
 ## Transport and headers
 
@@ -141,6 +141,7 @@ Limits are in-memory (slowapi and `limits`) while there is one backend instance.
 - Text extraction libraries can have parser bugs; mitigated by caps and isolation, not eliminated.
 - After an account is deleted, its failed-login rows keep the SHA-256 of the email that was typed. The application role cannot delete audit rows, and a hash of a guessable email is weak protection. They are removed after one year by the owner-role audit purge (S4-3a, ADR-058).
 - A background job (ingestion or a report) that is running while its owner deletes the account fails when it tries to write; its `llm_calls` row may be lost with it. Nothing of the deleted user is left behind.
+- The free Supabase plan keeps no backups. The owner's monthly `pg_dump` (`infra/deploy.md`, step 7) is the only copy; data written since the last dump can be lost.
 - The parsing memory cap is `RLIMIT_AS`, which Linux enforces. The app is built and tested for Linux (the container and CI) only; on other systems the cap is not relied on.
 
 ## Final review (S4-3, 2026-12-02)
@@ -166,9 +167,9 @@ Every control above, checked against the code. "Moved" names the story that owns
 | Account deletion | Done; `tests/api/test_account_delete.py`, ADR-052 |
 | Container: pinned tag, non-root, no secrets, healthcheck | Done; Dockerfile |
 | Database port bound to localhost | Done; Compose |
-| Restore test of a managed backup | Moved to S4-6: it needs the managed database |
-| Trust forwarded headers only from the platform proxy | Moved to S4-6: the proxy addresses depend on the host |
-| Production database role without audit `UPDATE`/`DELETE` | Moved to S4-6: set on the managed database |
+| Restore test of a managed backup | S4-6: procedure rehearsed locally (`infra/deploy.md`, step 7); the run against production is the owner's |
+| Trust forwarded headers only from the platform proxy | S4-6: done in code with the origin secret (`app/core/origin.py`, ADR-059); the live check is in the smoke test |
+| Production database role without audit `UPDATE`/`DELETE` | S4-6: `infra/db/app_role.sql`, tested in `tests/db/test_app_role.py`; applied to Supabase by the owner |
 | Purge soft-deleted documents after 30 days and other retention rules | Done in S4-3a; `tests/db/test_retention.py`, ADR-058 |
 | Scheduled owner-role audit purge (`python -m app.retention audit`) | Moved to S4-6: scheduled on the host with the owner role |
 - Document text goes to a third-party LLM provider. Acceptable for a portfolio project with fictional or non-confidential documents; do not market it for confidential data without a data processing review.
