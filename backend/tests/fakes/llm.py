@@ -1,3 +1,4 @@
+import asyncio
 import json
 from dataclasses import dataclass
 from typing import Any
@@ -30,10 +31,12 @@ class FakeLLM:
     order; with nothing scripted it answers "not grounded". Every call is recorded."""
 
     model = "fake-model"
+    available = True
 
     def __init__(self) -> None:
         self.calls: list[RecordedCall] = []
         self._script: list[LLMResponse | Exception] = []
+        self._delays: list[float] = []
 
     def reply(
         self,
@@ -72,6 +75,10 @@ class FakeLLM:
     def fail(self, error: Exception) -> None:
         self._script.append(error)
 
+    def stall(self, seconds: float) -> None:
+        """The next call waits this long before it answers, like a slow provider."""
+        self._delays.append(seconds)
+
     async def complete(
         self,
         *,
@@ -84,6 +91,8 @@ class FakeLLM:
         self.calls.append(
             RecordedCall(system, list(messages), output_model, max_tokens, timeout_seconds)
         )
+        if self._delays:
+            await asyncio.sleep(self._delays.pop(0))
         if not self._script:
             self.reply(**NOT_GROUNDED)
         item = self._script.pop(0)

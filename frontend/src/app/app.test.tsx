@@ -10,6 +10,7 @@ import {
   tokenResponse,
   USER,
 } from '@/test/fetch'
+import { documentSummary } from '@/test/fixtures'
 import { renderApp, resetClientState } from '@/test/render'
 
 const REFRESH = 'POST /api/v1/auth/refresh'
@@ -67,6 +68,47 @@ describe('restoring the session on load', () => {
 
     expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeInTheDocument()
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+})
+
+describe('when the server cannot be reached', () => {
+  it('says so instead of showing sign-in, and recovers on try again', async () => {
+    let reachable = false
+    const fake = stubApi({
+      [DOCUMENT_LIST]: emptyDocumentList,
+      [REFRESH]: () => (reachable ? tokenResponse() : { networkError: true }),
+    })
+    const { user, visited } = renderApp('/documents')
+
+    expect(
+      await screen.findByRole('heading', { name: 'The server cannot be reached' }),
+    ).toBeInTheDocument()
+    expect(visited).not.toContain('/login')
+
+    reachable = true
+    await user.click(screen.getByRole('button', { name: 'Try again' }))
+
+    expect(await screen.findByRole('heading', { name: 'Documents' })).toBeInTheDocument()
+    expect(fake.to('/api/v1/auth/refresh')).toHaveLength(2)
+  })
+
+  it('retries a read that failed with a 503 and shows the result without an error', async () => {
+    let calls = 0
+    stubApi({
+      [REFRESH]: () => tokenResponse(),
+      [DOCUMENT_LIST]: () => {
+        calls += 1
+        return calls === 1
+          ? problem(503, 'service_unavailable', 'Unavailable.')
+          : { body: { items: [documentSummary({ title: 'Refund SOP' })], next_cursor: null } }
+      },
+    })
+
+    renderApp('/documents')
+
+    expect(await screen.findByRole('link', { name: 'Refund SOP' })).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(calls).toBe(2)
   })
 })
 

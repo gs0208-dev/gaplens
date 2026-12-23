@@ -706,3 +706,37 @@ Consequences:
 Alternatives:
 - Keep the audits advisory: then nothing ever forces a fix.
 - Block npm on every level: dev-only moderate findings with no fix would block all work.
+
+## ADR-054: Chat deadline, fast refusal without a key, and a 503 for a database outage (2026-12-23)
+
+Context: S4-4. A chat answer is awaited by the browser. Each try had a 60 s timeout and the SDK retries a timeout twice, so one question could wait about three minutes, longer than a host proxy holds a request. A report start without an API key was accepted, queued, and failed in the background. A database that could not be reached produced `500 internal_error`, which reads as a bug rather than "try again". The owner chose a 75 s overall chat deadline and no circuit breaker.
+Decision:
+- `call_structured` takes an optional `deadline_seconds`. The end time is computed once and every `client.complete` runs under `asyncio.timeout_at(end)`, so one deadline covers the SDK's own retries and the repair attempt together. A per-try timeout alone cannot do that. When the deadline passes, the call in flight is cancelled, a `timeout` row is recorded and committed like any other timeout, and `LLMTimeout` is raised (`503 llm_timeout`).
+- Chat passes `CHAT_DEADLINE_SECONDS` (75). Reports pass none: they run in the background and nobody waits on the connection. Their worst case, two attempts (the call and one repair) of three 90 s tries each plus backoff, is about 9 minutes, inside the 15-minute stuck-job sweep.
+- `LLMClient` has an `available` property: whether a key is configured. It says nothing about the provider being up, which is only known by calling it. `start_analysis` checks it before the budget check and the insert, so a refused start leaves no row and no audit event. Chat needs no check: a question without sources needs no model and is still answered "not found"; one with sources gets `503 llm_unavailable` from the client, as before.
+- No circuit breaker. With one instance and low traffic, the SDK's backoff already spaces the calls, and an in-memory breaker is more state to explain for little gain.
+- A database that cannot be reached is `503 service_unavailable` with `Retry-After: 30`. Measured: with the database stopped, asyncpg raises the builtin `ConnectionRefusedError` on connect, and an unroutable host raises the builtin `TimeoutError`. SQLAlchemy does not wrap either. The handler therefore covers the builtin `ConnectionError`, `TimeoutError` and `socket.gaierror` (DNS), plus SQLAlchemy's `OperationalError`, `InterfaceError` (a connection lost mid-query) and its pool `TimeoutError`. A failed query such as an `IntegrityError` stays a 500. Only the error type is logged.
+Consequences:
+- Checked live: with the Compose database stopped, `/auth/me` returned `503 service_unavailable` with `Retry-After: 30`. After a restart the next request was 200 (`pool_pre_ping` discards the dead connections).
+- Any unhandled builtin `TimeoutError` now reads as 503. The only other source in the API is a model deadline, which is already turned into `LLMTimeout` first.
+- Not verified: a real slow Claude call (no key here) and the real proxy timeout of the host (S4-6).
+Alternatives:
+- No retry on a chat timeout: a simpler rule, but a transient slow try would then fail a question that a retry could still answer inside 75 s.
+- A circuit breaker: rejected for v1, see above.
+- Checking the provider's health before each call: an extra request every time, and still no guarantee for the call that follows.
+
+## ADR-055: Frontend error pages, the unreachable state and read retries (2026-12-23)
+
+Context: S4-4 asks for structured error pages. A page that threw during render showed React Router's default developer screen. A session refresh that got no answer (network error, or a 5xx while the database was down) was treated as "no session", so a user with a valid cookie was sent to sign in. Query retries were off, so one 502 during a deploy replaced the page with an error.
+Decision:
+- One pathless root route with `errorElement: <RouteErrorPage />` wraps every route. The page says something went wrong, offers "Reload page" and "Go to documents", and never shows the error's message, which is for developers and could contain data.
+- The auth store has a fourth status, `unreachable`. `refreshSession` sets it on a `network_error` or any 5xx; a 401 still clears the session. Both route guards show `ServerUnreachablePage` for it, with "Try again" calling `refreshSession` again. The query cache is kept, so a recovered session finds its data.
+- Reads (queries) retry up to twice on `network_error`, 502, 503 or 504, with TanStack's backoff, through `retryTransient` in `lib/query-client.ts`. They never retry on a 4xx, where the same request fails the same way, or on a 500, which is a bug. Mutations do not retry: a POST must not be sent twice.
+- A 503 `service_unavailable` gets its own sentence in the documents, report and chat messages: "The service is temporarily unavailable. Try again in a minute." A report start refused with `llm_unavailable` says "Reports are not available right now. Try again later."
+- The test setup keeps the production retry rule with no backoff delay, so error screens in tests still appear at once.
+Consequences:
+- The old test "treats a network failure as signed out" asserted the behaviour this ADR changes. It was replaced by tests for the unreachable state.
+- If the server answers a refresh after rotating the cookie but the response is lost, "Try again" sends the old cookie and reuse detection ends that login (ADR-022). The user then signs in again, the same outcome as before this change.
+Alternatives:
+- A React error boundary component around the layout: the router's own `errorElement` already catches render errors in routes, with less code.
+- Retrying every failed read: it would repeat 404s and 500s for no gain and delay the error screen.

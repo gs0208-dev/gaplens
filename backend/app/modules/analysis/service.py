@@ -66,6 +66,9 @@ async def start_analysis(
     )
     if document.status != "ready":
         raise DocumentNotReady
+    # Refused now rather than queued to fail in the background, so the user knows at once.
+    if not llm.available:
+        raise LLMUnavailable
     await ensure_within_budget(session, owner_id=owner_id)
     try:
         analysis = await repository.create_analysis(

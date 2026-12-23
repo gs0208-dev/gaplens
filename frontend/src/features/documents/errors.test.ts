@@ -62,6 +62,13 @@ describe('loadError', () => {
     expect(loadError(apiError('network_error', { status: 0 })).message).toContain('Could not reach')
   })
 
+  it('says to wait when the service is temporarily unavailable', () => {
+    expect(loadError(apiError('service_unavailable', { status: 503 }))).toEqual({
+      message: 'The service is temporarily unavailable. Try again in a minute.',
+      requestId: 'req-12345678',
+    })
+  })
+
   it('keeps the request id for any other failure', () => {
     expect(loadError(apiError('internal_error', { status: 500 }))).toEqual({
       message: 'The documents could not be loaded. Try again.',

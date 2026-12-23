@@ -1,8 +1,10 @@
 import logging
+import socket
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from sqlalchemy import exc as sqlalchemy_errors
 
 from app.core.request_id import REQUEST_ID_HEADER
 
@@ -49,6 +51,20 @@ class RequestTooLarge(DomainError):
     code = "request_too_large"
     title = "Request too large"
     detail = "The request body is larger than this endpoint accepts."
+
+
+# The database could not be reached or answered too slowly, as opposed to a query that failed.
+# asyncpg raises the builtin connection errors when it connects; SQLAlchemy wraps a connection
+# lost mid-query, and raises its own TimeoutError when the pool has no connection to give.
+DATABASE_UNAVAILABLE_ERRORS: tuple[type[Exception], ...] = (
+    ConnectionError,
+    TimeoutError,
+    socket.gaierror,
+    sqlalchemy_errors.OperationalError,
+    sqlalchemy_errors.InterfaceError,
+    sqlalchemy_errors.TimeoutError,
+)
+SERVICE_UNAVAILABLE_RETRY_AFTER = "30"
 
 
 def problem_response(
@@ -115,6 +131,20 @@ def register_error_handlers(app: FastAPI) -> None:
             detail="Some fields are missing or invalid.",
             errors=errors,
         )
+
+    async def handle_unavailable(request: Request, exc: Exception) -> JSONResponse:
+        logger.error("dependency unavailable error_type=%s", type(exc).__name__)
+        return problem_response(
+            request,
+            status_code=503,
+            code="service_unavailable",
+            title="Service unavailable",
+            detail="The service is temporarily unavailable. Try again shortly.",
+            headers={"Retry-After": SERVICE_UNAVAILABLE_RETRY_AFTER},
+        )
+
+    for error_class in DATABASE_UNAVAILABLE_ERRORS:
+        app.add_exception_handler(error_class, handle_unavailable)
 
     @app.exception_handler(Exception)
     async def handle_unexpected_error(request: Request, exc: Exception) -> JSONResponse:

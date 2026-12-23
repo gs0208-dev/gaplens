@@ -298,6 +298,23 @@ async def test_over_the_daily_budget_a_start_is_refused_and_leaves_nothing_behin
     assert await audit_rows(migrated_engine, "analysis.start") == []
 
 
+async def test_without_a_configured_model_a_start_is_refused_at_once(
+    api_client: AsyncClient,
+    headers: dict[str, str],
+    document_id: str,
+    fake_llm: FakeLLM,
+    migrated_engine: AsyncEngine,
+) -> None:
+    fake_llm.available = False
+
+    response = await start(api_client, headers, document_id)
+
+    assert (response.status_code, response.json()["code"]) == (503, "llm_unavailable")
+    assert fake_llm.calls == []
+    assert await rows(migrated_engine, "SELECT id FROM analyses") == []
+    assert await audit_rows(migrated_engine, "analysis.start") == []
+
+
 async def test_the_sixth_start_in_an_hour_is_rate_limited(
     api_client: AsyncClient, headers: dict[str, str], document_id: str, fake_llm: FakeLLM
 ) -> None:

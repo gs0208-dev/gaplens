@@ -37,6 +37,12 @@ class LLMClient(Protocol):
     @property
     def model(self) -> str: ...
 
+    @property
+    def available(self) -> bool:
+        """Whether calls can be made at all (a key is configured). Says nothing about the
+        provider being up: that is only known by calling it."""
+        ...
+
     async def complete(
         self,
         *,
@@ -67,13 +73,18 @@ class AnthropicClient:
     def model(self) -> str:
         return get_settings().anthropic_model
 
+    @property
+    def available(self) -> bool:
+        key = get_settings().anthropic_api_key
+        return key is not None and bool(key.get_secret_value())
+
     def _sdk_client(self) -> anthropic.AsyncAnthropic:
         settings = get_settings()
-        key = settings.anthropic_api_key.get_secret_value() if settings.anthropic_api_key else ""
-        if not key:
+        if settings.anthropic_api_key is None or not self.available:
             # An empty value in .env counts as missing. The key itself is never logged.
             logger.error("anthropic api key is not configured")
             raise LLMUnavailable
+        key = settings.anthropic_api_key.get_secret_value()
         if self._client is None:
             # The SDK retries 429, 5xx, connection errors and timeouts twice with backoff
             # (docs/ai-engineering.md), and each try has the explicit timeout below.

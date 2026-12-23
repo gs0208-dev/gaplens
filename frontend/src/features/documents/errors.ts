@@ -9,6 +9,10 @@ export interface ShownError {
   requestId: string | null
 }
 
+/** The server answered 503 because the database could not be reached; it says to wait. */
+export const SERVICE_UNAVAILABLE_MESSAGE =
+  'The service is temporarily unavailable. Try again in a minute.'
+
 const UPLOAD_MESSAGES: Record<string, string> = {
   file_too_large: 'This file is larger than 5 MB.',
   unsupported_file_type: 'Upload a PDF, a plain text file or a Markdown file.',
@@ -20,6 +24,7 @@ const UPLOAD_MESSAGES: Record<string, string> = {
   duplicate_document:
     'You have already uploaded this file. Delete the earlier one to upload it again.',
   network_error: 'Could not reach the server. Check your connection and try again.',
+  service_unavailable: SERVICE_UNAVAILABLE_MESSAGE,
 }
 
 /** What to tell the user when an upload is refused. Only plain sentences, never server text. */
@@ -49,6 +54,9 @@ export function loadError(error: unknown): ShownError {
       message: 'Could not reach the server. Check your connection and try again.',
       requestId: null,
     }
+  }
+  if (error instanceof ApiError && error.code === 'service_unavailable') {
+    return { message: SERVICE_UNAVAILABLE_MESSAGE, requestId: error.requestId }
   }
   return {
     message: 'The documents could not be loaded. Try again.',

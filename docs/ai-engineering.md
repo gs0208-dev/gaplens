@@ -170,6 +170,8 @@ Targets are starting points. Raise them as the system improves; do not lower the
 | Invalid JSON or schema | One repair retry, then `failed` |
 | All findings dropped as unverifiable | Analysis `succeeded` with zero findings and a visible note, not a silent empty report |
 | Embedding failure | Document `failed` with a safe message |
+| Chat answer slower than `CHAT_DEADLINE_SECONDS` (75 s, retries included) | The call in flight is cancelled and recorded as `timeout`; `503 llm_timeout`, nothing stored |
+| No API key configured | A report start is refused at once with `503 llm_unavailable` (no row, no audit event); a chat question with sources gets the same `503`; a question with no sources is still answered "not found" |
 
 ## Concepts to know (study order)
 

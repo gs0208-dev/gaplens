@@ -1,7 +1,8 @@
 import { create } from 'zustand'
 
-// 'unknown' lasts only until the first refresh on page load has answered.
-export type AuthStatus = 'unknown' | 'authenticated' | 'anonymous'
+// 'unknown' lasts only until the first refresh on page load has answered. 'unreachable' means
+// the refresh could not get an answer, so whether there is a session is not known.
+export type AuthStatus = 'unknown' | 'authenticated' | 'anonymous' | 'unreachable'
 
 interface AuthState {
   status: AuthStatus
@@ -13,6 +14,7 @@ interface AuthState {
   accessToken: string | null
   setSession: (accessToken: string) => void
   clearSession: () => void
+  markUnreachable: () => void
 }
 
 export const useAuthStore = create<AuthState>()((set) => ({
@@ -20,4 +22,5 @@ export const useAuthStore = create<AuthState>()((set) => ({
   accessToken: null,
   setSession: (accessToken) => set({ status: 'authenticated', accessToken }),
   clearSession: () => set({ status: 'anonymous', accessToken: null }),
+  markUnreachable: () => set({ status: 'unreachable', accessToken: null }),
 }))

@@ -3,7 +3,15 @@ import '@testing-library/jest-dom/vitest'
 import { cleanup } from '@testing-library/react'
 import { afterEach, vi } from 'vitest'
 
+import { queryClient } from '@/lib/query-client'
+
 import { unplannedRequests } from './fetch'
+
+// Keep the production retry rule, without its backoff, so error screens appear at once.
+queryClient.setDefaultOptions({
+  ...queryClient.getDefaultOptions(),
+  queries: { ...queryClient.getDefaultOptions().queries, retryDelay: 0 },
+})
 
 // jsdom has no ResizeObserver, which Radix menus and popovers use to place themselves. A no-op is
 // enough: layout is not something jsdom can check anyway.

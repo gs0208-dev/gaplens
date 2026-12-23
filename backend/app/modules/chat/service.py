@@ -92,6 +92,7 @@ async def answer_question(
             messages=build_chat_messages(question, sources, history),
             output_model=ChatAnswerOut,
             max_tokens=get_settings().chat_max_tokens,
+            deadline_seconds=get_settings().chat_deadline_seconds,
         )
         verified = verify_answer(result.parsed, chunks)
 

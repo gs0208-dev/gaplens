@@ -144,7 +144,7 @@ sequenceDiagram
 
 ## Cross-cutting rules
 
-Errors. One exception handler converts domain errors to the problem format in `docs/api.md`. Unhandled exceptions return a generic 500 with the request id; details go to logs.
+Errors. One exception handler converts domain errors to the problem format in `docs/api.md`. A database that cannot be reached (connection refused, timeout, lost connection, pool exhausted) is `503 service_unavailable` with `Retry-After`. Other unhandled exceptions return a generic 500 with the request id; details go to logs. In the frontend, one router error boundary shows an error page when a page fails to render; a session refresh that gets no answer (network error or 5xx) shows a "server cannot be reached" page with a retry instead of sign-in; reads retry twice on a network error, 502, 503 or 504 (ADR-055).
 
 Request id. Middleware sets `X-Request-ID` (accepts a valid incoming one, otherwise generates one), stores it in a context variable, and the logging filter adds it to every log line.
 

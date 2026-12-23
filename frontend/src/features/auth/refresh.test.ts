@@ -48,11 +48,16 @@ describe('refreshSession', () => {
     expect(queryClient.getQueryData(['me'])).toBeUndefined()
   })
 
-  it('treats a network failure as signed out', async () => {
-    stubFetch(() => ({ networkError: true }))
+  it.each([
+    ['a network failure', { networkError: true }],
+    ['a server error', problem(503, 'service_unavailable', 'Unavailable.')],
+  ])('treats %s as unreachable, not signed out, and keeps the cache', async (_, reply) => {
+    queryClient.setQueryData(['me'], USER)
+    stubFetch(() => reply)
 
     expect(await refreshSession()).toBe(false)
-    expect(useAuthStore.getState().status).toBe('anonymous')
+    expect(useAuthStore.getState()).toMatchObject({ status: 'unreachable', accessToken: null })
+    expect(queryClient.getQueryData(['me'])).toEqual(USER)
   })
 
   it('sends one request when several callers ask at the same time', async () => {

@@ -2,6 +2,7 @@ import { Navigate, Outlet } from 'react-router'
 
 import { Skeleton } from '@/components/ui/skeleton'
 import { useAuthStore } from '@/features/auth/store'
+import { ServerUnreachablePage } from '@/pages/ServerUnreachablePage'
 
 /** Shown while the first refresh on page load is still answering. */
 function PageSkeleton() {
@@ -23,6 +24,9 @@ export function RequireAuth() {
   if (status === 'unknown') {
     return <PageSkeleton />
   }
+  if (status === 'unreachable') {
+    return <ServerUnreachablePage />
+  }
   return status === 'authenticated' ? <Outlet /> : <Navigate to="/login" replace />
 }
 
@@ -31,6 +35,9 @@ export function GuestOnly() {
   const status = useAuthStore((state) => state.status)
   if (status === 'unknown') {
     return <PageSkeleton />
+  }
+  if (status === 'unreachable') {
+    return <ServerUnreachablePage />
   }
   return status === 'authenticated' ? <Navigate to="/documents" replace /> : <Outlet />
 }

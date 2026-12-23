@@ -428,6 +428,26 @@ async def test_a_timeout_is_a_503_and_is_recorded(
     assert await table_rows(migrated_engine, "SELECT id FROM chat_threads") == []
 
 
+async def test_a_slow_model_is_cut_off_at_the_chat_deadline(
+    api_client: AsyncClient,
+    headers: dict[str, str],
+    document_id: str,
+    question: str,
+    fake_llm: FakeLLM,
+    migrated_engine: AsyncEngine,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(get_settings(), "chat_deadline_seconds", 0.05)
+    fake_llm.stall(5)
+
+    response = await chat(api_client, headers, document_id, question)
+
+    assert (response.status_code, response.json()["code"]) == (503, "llm_timeout")
+    (row,) = await table_rows(migrated_engine, "SELECT status, error_code FROM llm_calls")
+    assert (row.status, row.error_code) == ("timeout", "llm_timeout")
+    assert await table_rows(migrated_engine, "SELECT id FROM chat_threads") == []
+
+
 async def test_an_unavailable_model_is_a_503_and_is_recorded(
     api_client: AsyncClient,
     headers: dict[str, str],

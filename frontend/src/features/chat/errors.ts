@@ -1,6 +1,8 @@
 import { ApiError } from '@/lib/api'
 import { formatWait } from '@/lib/format'
 
+import { SERVICE_UNAVAILABLE_MESSAGE } from '@/features/documents/errors'
+
 export const MAX_QUESTION_LENGTH = 1000
 
 export interface ChatErrorView {
@@ -20,6 +22,7 @@ const MESSAGES: Record<string, string> = {
   llm_invalid_output: 'An answer could not be produced. Try again.',
   validation_error: 'A question can be 1 to 1,000 characters long.',
   network_error: 'Could not reach the server. Check your connection and try again.',
+  service_unavailable: SERVICE_UNAVAILABLE_MESSAGE,
 }
 
 /** What to tell the user when a question fails. Plain sentences, never server text. */

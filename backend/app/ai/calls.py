@@ -1,3 +1,4 @@
+import asyncio
 import logging
 import uuid
 from dataclasses import dataclass
@@ -84,6 +85,7 @@ async def call_structured[T: BaseModel](
     output_model: type[T],
     max_tokens: int,
     timeout_seconds: float | None = None,
+    deadline_seconds: float | None = None,
 ) -> StructuredResult[T]:
     """Ask the model for an object of `output_model`, check it, and record every attempt.
 
@@ -91,29 +93,35 @@ async def call_structured[T: BaseModel](
     with its own work. On failure the rows are committed here, before the error is raised,
     because raising rolls the caller's transaction back and the cost of a failed call must not
     vanish. The caller must have no other pending changes when it calls this.
+
+    `deadline_seconds` caps the whole call: every attempt and the client's own retries.
     """
+    end = None if deadline_seconds is None else asyncio.get_running_loop().time() + deadline_seconds
     turns = list(messages)
     for attempt in range(1, MAX_ATTEMPTS + 1):
         try:
-            response = await client.complete(
-                system=system,
-                messages=turns,
-                output_model=output_model,
-                max_tokens=max_tokens,
-                timeout_seconds=timeout_seconds,
-            )
-        except LLMError as error:
+            async with asyncio.timeout_at(end):
+                response = await client.complete(
+                    system=system,
+                    messages=turns,
+                    output_model=output_model,
+                    max_tokens=max_tokens,
+                    timeout_seconds=timeout_seconds,
+                )
+        except (LLMError, TimeoutError) as caught:
+            # A passed deadline cancels the call in flight and counts as a timeout.
+            failure = caught if isinstance(caught, LLMError) else LLMTimeout()
             _record(
                 session,
                 owner_id=owner_id,
                 purpose=purpose,
                 model=client.model,
                 prompt_version=prompt_version,
-                status="timeout" if isinstance(error, LLMTimeout) else "error",
-                error_code=error.code,
+                status="timeout" if isinstance(failure, LLMTimeout) else "error",
+                error_code=failure.code,
             )
             await session.commit()
-            raise
+            raise failure from caught
 
         problem: str | None = None
         parsed: T | None = None

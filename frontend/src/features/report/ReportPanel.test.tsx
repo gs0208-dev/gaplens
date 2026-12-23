@@ -421,6 +421,19 @@ describe('starting a report', () => {
     )
   })
 
+  it('says at once when reports are not available', async () => {
+    const { user } = await open({
+      [LATEST]: () => problem(404, 'analysis_not_found', 'x'),
+      [START]: () => problem(503, 'llm_unavailable', 'Server wording.'),
+    })
+
+    await user.click(await screen.findByRole('button', { name: 'Generate report' }))
+
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent('Reports are not available right now. Try again later.')
+    expect(alert).not.toHaveTextContent('Server wording.')
+  })
+
   it('cannot start before the document is ready, and asks for no report', async () => {
     const { fake } = await open({
       [DOCUMENT]: () => ({

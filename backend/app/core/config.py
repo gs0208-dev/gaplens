@@ -63,6 +63,9 @@ class Settings(BaseSettings):
     anthropic_model: str = "claude-sonnet-5-5"
     llm_timeout_seconds: float = 60.0
     chat_max_tokens: int = 2048
+    # A chat answer is awaited by the browser, so the whole call (retries included) has one
+    # deadline below what a host proxy will wait for (ADR-054).
+    chat_deadline_seconds: float = Field(default=75.0, gt=0)
     # A report reads the whole document and writes up to 40 findings, so it gets more room and
     # time than a chat answer. Starting values, to be calibrated with the Sprint 4 evals.
     gap_report_max_tokens: int = 16000

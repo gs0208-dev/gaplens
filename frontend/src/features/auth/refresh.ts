@@ -9,7 +9,8 @@ const LOCK_NAME = 'gaplens-refresh'
 let inFlight: Promise<boolean> | null = null
 
 /**
- * Trades the refresh cookie for a new access token. Resolves to false when there is no session.
+ * Trades the refresh cookie for a new access token. Resolves to false when there is no session,
+ * or when the server could not be reached to ask.
  *
  * The server rotates the cookie on every refresh and treats a second use of the old one as
  * theft (ADR-022). So two refreshes must never run side by side with the same cookie:
@@ -45,10 +46,15 @@ async function refreshOnce(): Promise<boolean> {
     useAuthStore.getState().setSession(body.access_token)
     return true
   } catch (error) {
-    // No cookie, an expired one, a dropped connection: in every case there is no session to
-    // continue. Anything that is not an ApiError is a bug and is left to surface.
+    // Anything that is not an ApiError is a bug and is left to surface.
     if (!(error instanceof ApiError)) {
       throw error
+    }
+    // A dropped connection or a server error says nothing about the cookie, so the user is not
+    // sent to sign in and the cached data stays for when the server is back.
+    if (error.code === 'network_error' || error.status >= 500) {
+      useAuthStore.getState().markUnreachable()
+      return false
     }
     queryClient.removeQueries({ queryKey: ['me'] })
     useAuthStore.getState().clearSession()

@@ -130,6 +130,16 @@ async def test_a_missing_or_empty_key_is_llm_unavailable_and_nothing_is_sent(
         await ask(AnthropicClient())
 
 
+@pytest.mark.parametrize(("key", "available"), [(None, False), ("", False), ("k", True)])
+def test_available_follows_the_key_setting(
+    monkeypatch: pytest.MonkeyPatch, key: str | None, available: bool
+) -> None:
+    monkeypatch.setattr(
+        get_settings(), "anthropic_api_key", None if key is None else SecretStr(key)
+    )
+    assert AnthropicClient().available is available
+
+
 async def test_a_per_call_timeout_is_forwarded_and_otherwise_the_clients_own_applies(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
