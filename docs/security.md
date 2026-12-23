@@ -139,7 +139,7 @@ Limits are in-memory (slowapi and `limits`) while there is one backend instance.
 - Registration reveals whether an email is already registered (409). Revisit if the app becomes public.
 - In-memory rate limiting resets on restart and is per instance.
 - Text extraction libraries can have parser bugs; mitigated by caps and isolation, not eliminated.
-- After an account is deleted, its failed-login rows keep the SHA-256 of the email that was typed. The application role cannot delete audit rows, and a hash of a guessable email is weak protection. Purging old audit rows belongs to S4-3a.
+- After an account is deleted, its failed-login rows keep the SHA-256 of the email that was typed. The application role cannot delete audit rows, and a hash of a guessable email is weak protection. They are removed after one year by the owner-role audit purge (S4-3a, ADR-058).
 - A background job (ingestion or a report) that is running while its owner deletes the account fails when it tries to write; its `llm_calls` row may be lost with it. Nothing of the deleted user is left behind.
 - The parsing memory cap is `RLIMIT_AS`, which Linux enforces. The app is built and tested for Linux (the container and CI) only; on other systems the cap is not relied on.
 
@@ -169,5 +169,6 @@ Every control above, checked against the code. "Moved" names the story that owns
 | Restore test of a managed backup | Moved to S4-6: it needs the managed database |
 | Trust forwarded headers only from the platform proxy | Moved to S4-6: the proxy addresses depend on the host |
 | Production database role without audit `UPDATE`/`DELETE` | Moved to S4-6: set on the managed database |
-| Purge soft-deleted documents after 30 days and other retention rules | Moved to S4-3a: needs a scheduled job, not part of this pass |
+| Purge soft-deleted documents after 30 days and other retention rules | Done in S4-3a; `tests/db/test_retention.py`, ADR-058 |
+| Scheduled owner-role audit purge (`python -m app.retention audit`) | Moved to S4-6: scheduled on the host with the owner role |
 - Document text goes to a third-party LLM provider. Acceptable for a portfolio project with fictional or non-confidential documents; do not market it for confidential data without a data processing review.

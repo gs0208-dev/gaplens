@@ -150,7 +150,7 @@ Request id. Middleware sets `X-Request-ID` (accepts a valid incoming one, otherw
 
 Logging. Structured, one line per event, level from config. Never log secrets, tokens, document text, prompts or model outputs (see `docs/security.md`).
 
-Background work. FastAPI `BackgroundTasks` for the first version. Each task opens its own database session, writes its own status, and catches all exceptions so a document or analysis never stays in `processing` forever. A startup sweep marks any row stuck in `processing` for more than 15 minutes as `failed`. Upgrade path if needed: a worker process with a Postgres-backed job table.
+Background work. FastAPI `BackgroundTasks` for the first version. Each task opens its own database session, writes its own status, and catches all exceptions so a document or analysis never stays in `processing` forever. A startup sweep marks any row stuck in `processing` for more than 15 minutes as `failed`. A daily retention job deletes data past the periods in `docs/database.md`; audit rows are purged by a separate owner-role command. Upgrade path if needed: a worker process with a Postgres-backed job table.
 
 Configuration. `pydantic-settings` reads environment variables; `.env` only for local use. Production secrets are set in the host dashboard.
 

@@ -1,7 +1,8 @@
 import uuid
+from datetime import datetime
 from typing import Any
 
-from sqlalchemy import insert
+from sqlalchemy import delete, insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.audit.models import AuditEvent
@@ -29,3 +30,11 @@ async def add_audit_event(
             event_metadata=event_metadata,
         )
     )
+
+
+async def purge_audit_events(session: AsyncSession, *, before: datetime) -> int:
+    """A system job, so it is not scoped to an owner and returns only a count."""
+    result = await session.execute(
+        delete(AuditEvent).where(AuditEvent.created_at < before).returning(AuditEvent.id)
+    )
+    return len(result.all())

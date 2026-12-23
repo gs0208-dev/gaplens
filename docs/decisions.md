@@ -780,3 +780,34 @@ Alternatives:
 - `vitest-axe` or `jest-axe`: wrappers around the same engine, one more package for a 20-line helper.
 - `eslint-plugin-jsx-a11y`: static checks of JSX; the owner chose not to add it now.
 - Playwright with axe in a real browser: would also check contrast, but it means a browser download in CI and a new test layer.
+
+## ADR-058: Retention purges and the replaced_by index (2026-12-23)
+
+Context: S4-3a. `docs/database.md` set retention periods (soft-deleted documents 30 days, refresh tokens 7 days after expiry, `llm_calls` 90 days, `audit_events` one year) that nothing enforced. Chat threads of a deleted document, with their quotes, were kept forever, and so were the email hashes in failed-login audit rows. The owner chose a daily job in the app for the first three rules and a separate owner-role command for audit rows.
+Decision:
+- Each table's module owns its purge: the SQL is in its repository (`app/ai/retention.py` for `llm_calls`, which has no repository), and its service opens and commits the session. Every purge takes a `before` time, deletes with one statement and returns a count, never rows. They are system jobs like the stuck-work sweeps, so they are not scoped to an owner.
+- `app/retention.py` keeps the periods in one place and composes the purges. `purge_expired_data` runs each in its own transaction, so a failure skips only that rule, and logs counts and error types only. It takes `now` as a parameter so tests choose the time.
+- The job starts with the API's lifespan, waits one hour so start-up stays fast, then runs every 24 hours. Deletes by a cutoff are idempotent, so two instances running it at once do no harm.
+- Audit rows are append-only for the application role (`docs/database.md`), so the app never deletes them. `python -m app.retention audit` deletes rows older than 365 days with whatever `DATABASE_URL` it is given; in production that is the owner role, scheduled on the host in S4-6. `make purge-audit` runs it locally.
+- Purging a document hard-deletes the row; its chat threads and messages go by cascade. Chunks and analyses were already removed at soft delete (ADR-036, S3-5).
+- Migration 0006 adds `refresh_tokens_replaced_by_idx`. The plan said no new index, but the measurement below showed the refresh-token purge was quadratic: `replaced_by` references `refresh_tokens` with `ON DELETE SET NULL`, so for each deleted token Postgres looks up the rows that point at it, and without an index each lookup scans the table. The owner approved the index.
+Measured with `EXPLAIN (ANALYZE, BUFFERS)` on a throwaway database (200 users, 20,000 documents, 100,000 refresh tokens, 200,000 `llm_calls` and 200,000 audit rows), each delete rolled back:
+
+| Purge | Rows deleted | Plan | Time |
+|---|---|---|---|
+| Documents deleted over 30 days ago | 1,000 of 20,000 | Seq scan on `documents`, cascade triggers use the foreign-key indexes | 14 ms |
+| Refresh tokens, no `replaced_by` index | 76,400 of 100,000 | Seq scan, then one table scan per deleted row in the foreign-key trigger | 217 s |
+| Refresh tokens, no index, 10,000 rows | 7,400 | Same | 1.8 s |
+| Refresh tokens with `refresh_tokens_replaced_by_idx` | 76,400 of 100,000 | Seq scan, trigger uses the index | 0.32 s |
+| `llm_calls` over 90 days | 99,990 of 200,000 | Bitmap index scan on `llm_calls_created_idx` | 61 ms |
+| Audit rows over a year | 54,000 of 200,000 | Bitmap index scan on `audit_events_actor_created_idx` (`created_at` as its second column) | 59 ms |
+
+Consequences:
+- The new index also speeds up account deletion, which cascades to the user's refresh tokens and fires the same trigger.
+- The document purge scans `documents` without an index on `deleted_at`. At 20,000 rows that is 14 ms once a day; a partial index on `deleted_at WHERE deleted_at IS NOT NULL` pays off past a few hundred thousand rows. The refresh-token purge chooses a seq scan over `refresh_tokens_expires_at_idx` because most rows match.
+- The first purge after a long gap deletes many rows in one statement. At this app's size that is well under a second; batching is the change to make if a purge ever holds locks for long.
+- Until S4-6 schedules it, audit rows are purged only when someone runs the command.
+Alternatives:
+- `pg_cron` in the database: not available on every managed Postgres plan, and the job would live outside the code and its tests.
+- A separate scheduled process for all four rules: one more service to deploy for three deletes a day.
+- Granting the app role `DELETE` on `audit_events`: breaks the append-only guarantee the audit trail relies on.

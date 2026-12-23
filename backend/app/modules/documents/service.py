@@ -3,12 +3,13 @@ import unicodedata
 import uuid
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import PurePosixPath
 from typing import Any
 
 from fastapi import UploadFile
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.config import get_settings
 from app.core.errors import FileTooLarge
@@ -189,3 +190,12 @@ async def list_chunks(
     if document.status != "ready":
         raise DocumentNotReady
     return await repository.list_chunks(session, owner_id=owner_id, document_id=document_id)
+
+
+async def purge_deleted_documents(
+    session_factory: async_sessionmaker[AsyncSession], *, before: datetime
+) -> int:
+    async with session_factory() as session:
+        count = await repository.purge_deleted_documents(session, before=before)
+        await session.commit()
+    return count

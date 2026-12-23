@@ -128,3 +128,14 @@ async def list_chunks(
         .order_by(DocumentChunk.chunk_index)
     )
     return list(result.all())
+
+
+async def purge_deleted_documents(session: AsyncSession, *, before: datetime) -> int:
+    """Hard-delete documents soft-deleted before the cutoff; their chats go with them by cascade.
+
+    A system job, not a user request, so it is not scoped to an owner and returns only a count.
+    """
+    result = await session.execute(
+        delete(Document).where(Document.deleted_at < before).returning(Document.id)
+    )
+    return len(result.all())

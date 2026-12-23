@@ -24,6 +24,7 @@ DOCUMENTED_INDEXES = {
     "refresh_tokens_user_id_idx",
     "refresh_tokens_family_id_idx",
     "refresh_tokens_expires_at_idx",
+    "refresh_tokens_replaced_by_idx",
     "audit_events_actor_created_idx",
     "audit_events_resource_idx",
     "documents_owner_sha256_uidx",
@@ -480,6 +481,18 @@ async def test_downgrade_to_0004_removes_only_the_dropped_findings_count(
     assert "dropped_findings_count" not in await column_names(engine, "analyses")
     assert "findings_count" in await column_names(engine, "analyses")
     assert await table_names(engine) == ALL_TABLES
+
+
+async def test_downgrade_to_0005_removes_only_the_replaced_by_index(
+    alembic_config: Config, engine: AsyncEngine
+) -> None:
+    await upgrade(alembic_config)
+
+    await downgrade(alembic_config, "0005")
+
+    indexes = await index_names(engine)
+    assert "refresh_tokens_replaced_by_idx" not in indexes
+    assert indexes >= DOCUMENTED_INDEXES - {"refresh_tokens_replaced_by_idx"}
 
 
 async def add_analysis(

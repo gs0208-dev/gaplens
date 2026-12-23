@@ -1,7 +1,8 @@
 import uuid
+from datetime import datetime
 from typing import Any
 
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.request_id import request_id_var
 from app.modules.audit import repository
@@ -34,3 +35,13 @@ async def record_audit_event(
         request_id=None if request_id == "-" else request_id,
         event_metadata=metadata or {},
     )
+
+
+async def purge_audit_events(
+    session_factory: async_sessionmaker[AsyncSession], *, before: datetime
+) -> int:
+    """Run only with the owner role: the app role cannot delete audit rows."""
+    async with session_factory() as session:
+        count = await repository.purge_audit_events(session, before=before)
+        await session.commit()
+    return count

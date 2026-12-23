@@ -1,4 +1,4 @@
-.PHONY: help install lock hooks up down logs ps migrate test lint fmt typecheck check eval eval-retrieval db-shell frontend-node frontend-install frontend-dev frontend-check
+.PHONY: help install lock hooks up down logs ps migrate test lint fmt typecheck check eval eval-retrieval purge-audit db-shell frontend-node frontend-install frontend-dev frontend-check
 
 PYTHON ?= python3.12
 VENV := backend/.venv
@@ -63,6 +63,9 @@ eval: ## Run retrieval and generation evals, 3 runs each (calls Claude, costs mo
 
 eval-retrieval: ## Run the retrieval evals only (free, no model calls)
 	cd backend && $(EVAL_ENV) .venv/bin/python ../evals/run.py --layer retrieval
+
+purge-audit: ## Delete audit events older than a year (needs the owner role in production)
+	cd backend && $(EVAL_ENV) .venv/bin/python -m app.retention audit
 
 # The frontend is built and tested on Node 22 (frontend/.nvmrc), the version CI uses.
 frontend-node:

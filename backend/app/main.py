@@ -20,6 +20,7 @@ from app.core.security_headers import SecurityHeadersMiddleware
 from app.db.session import SessionFactory
 from app.modules.analysis.service import sweep_stuck_analyses
 from app.modules.ingestion.service import sweep_stuck_documents
+from app.retention import run_retention
 
 logger = logging.getLogger(__name__)
 
@@ -47,13 +48,17 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     # Work left unfinished by a restart is failed at start, then every few minutes. A database
     # that is down at start must not stop the app: /health/ready reports it.
     await sweep_stuck_work(SessionFactory, "startup")
-    sweeper = asyncio.create_task(run_sweeper(SessionFactory))
+    background = [
+        asyncio.create_task(run_sweeper(SessionFactory)),
+        asyncio.create_task(run_retention(SessionFactory)),
+    ]
     try:
         yield
     finally:
-        sweeper.cancel()
-        with contextlib.suppress(asyncio.CancelledError):
-            await sweeper
+        for task in background:
+            task.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await task
 
 
 def create_app() -> FastAPI:

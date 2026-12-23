@@ -113,7 +113,7 @@ Goal: a deployed, measured, defensible app.
 | S4-3a Retention | Scheduled purges from `docs/database.md`: soft-deleted documents after 30 days, expired refresh tokens after 7 days, and the other retention rules; a test per rule. Split out of S4-3 on 2026-12-02 |
 | S4-4 Reliability | Retries, stuck-job sweep, structured error pages in the UI, graceful behavior when the LLM is down |
 | S4-5 Accessibility and design review | Keyboard and screen reader pass, contrast check, light and dark themes, checklist in `docs/design-system.md` |
-| S4-6 Deploy | Backend on Render or Railway, database on Supabase or Neon, frontend on Vercel with the `/api` rewrite; environment variables set; migrations run; smoke test on the live URL |
+| S4-6 Deploy | Backend on Render or Railway, database on Supabase or Neon, frontend on Vercel with the `/api` rewrite; environment variables set; migrations run; smoke test on the live URL; schedule `python -m app.retention audit` with the owner role (from S4-3a) |
 | S4-7 Demo assets | README with screenshots or a short GIF, architecture diagram, evaluation results, limitations; a two-minute demo script |
 
 Explain-back: the full request path from browser to database and back, what the evals measure and what they miss, what you would change first with another week.

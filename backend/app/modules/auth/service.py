@@ -3,7 +3,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from starlette.concurrency import run_in_threadpool
 
 from app.core.config import get_settings
@@ -251,3 +251,12 @@ async def _issue_session(
         refresh_token=refresh_token,
         refresh_token_max_age=refresh_token_max_age,
     )
+
+
+async def purge_expired_refresh_tokens(
+    session_factory: async_sessionmaker[AsyncSession], *, before: datetime
+) -> int:
+    async with session_factory() as session:
+        count = await repository.purge_expired_refresh_tokens(session, before=before)
+        await session.commit()
+    return count

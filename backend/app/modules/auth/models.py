@@ -36,6 +36,7 @@ class RefreshToken(CreatedAtMixin, Base):
         Index("refresh_tokens_user_id_idx", "user_id"),
         Index("refresh_tokens_family_id_idx", "family_id"),
         Index("refresh_tokens_expires_at_idx", "expires_at"),
+        Index("refresh_tokens_replaced_by_idx", "replaced_by"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(

@@ -56,6 +56,7 @@ CREATE UNIQUE INDEX refresh_tokens_token_hash_uidx ON refresh_tokens (token_hash
 CREATE INDEX refresh_tokens_user_id_idx   ON refresh_tokens (user_id);
 CREATE INDEX refresh_tokens_family_id_idx ON refresh_tokens (family_id);
 CREATE INDEX refresh_tokens_expires_at_idx ON refresh_tokens (expires_at);  -- cleanup job
+CREATE INDEX refresh_tokens_replaced_by_idx ON refresh_tokens (replaced_by);  -- 0006: deleting a token looks up rows that point at it
 
 CREATE TABLE audit_events (
   id            bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
@@ -209,7 +210,7 @@ CREATE INDEX finding_citations_chunk_id_idx   ON finding_citations (chunk_id);
 - Text plus `CHECK` instead of Postgres enums. Adding a value is a one-line migration instead of an `ALTER TYPE`.
 - `owner_id` is repeated on `document_chunks`, `analyses` and `chat_threads`. It is redundant on purpose: every query can filter on it directly, which keeps ownership checks to one predicate and makes a later switch to Row Level Security simple.
 - Findings citations are relational (`finding_citations`) because they are validated, queried and joined. Chat message citations are a `jsonb` snapshot because they are display-only and never queried.
-- Soft delete only on `documents` (`deleted_at`) so a re-upload of the same file works after deletion. Deleting a document also removes its `document_chunks` rows and its `analyses` (findings and citations by cascade) in the same transaction, so neither the document text nor text derived from it outlives the delete; the document row itself stays. A background cleanup hard-deletes soft-deleted rows after 30 days, which cascades to analyses and findings (not built yet). Deleting a user cascades everything.
+- Soft delete only on `documents` (`deleted_at`) so a re-upload of the same file works after deletion. Deleting a document also removes its `document_chunks` rows and its `analyses` (findings and citations by cascade) in the same transaction, so neither the document text nor text derived from it outlives the delete; the document row itself stays. The daily retention job hard-deletes soft-deleted rows after 30 days, which cascades to the document's chat threads and messages. Deleting a user cascades everything.
 - `audit_events.metadata` keys in use: `auth.login_failed` has `reason` and `email_sha256`; every other auth event has an empty object. `document.upload` also has an empty object, `resource_type` `document` and the document id as `resource_id`. `resource_type` is `user` for `auth.register` and `refresh_token_family` (with the family id as `resource_id`) for `auth.refresh_reuse_detected`. The ORM attribute is `event_metadata`, because `metadata` is reserved on SQLAlchemy models.
 - Processing writes `documents.status` with guarded updates (`WHERE status = 'uploaded'` to claim, `WHERE status = 'processing'` to finish or fail), so a document is processed once and a document swept to `failed` cannot be turned `ready` afterwards. The stuck-document sweep updates `uploaded` and `processing` rows whose `updated_at` is older than the cutoff. It scans the small `documents` table; no index on `status` is added until the table is large enough for that to matter.
 - `analyses` has no `updated_at` on purpose (ADR-042): the stuck-analysis sweep uses `created_at`. `findings` and `finding_citations` have no `owner_id`; they are reached through their analysis, so any query that returns findings joins `analyses` and filters on its `owner_id`. The soft delete of a document removes its chunks and its analyses in one transaction (ADR-046).
@@ -291,6 +292,10 @@ WHERE owner_id = :owner_id AND created_at >= :day_start;
 | `refresh_tokens` | Until 7 days after expiry, then purged |
 | `llm_calls` | 90 days |
 | `audit_events` | 1 year |
+
+How each rule is enforced (`backend/app/retention.py`, ADR-058):
+- Soft-deleted documents, expired refresh tokens and `llm_calls`: a daily job in the API process, first run one hour after start. Each purge runs in its own transaction and logs only a count, or the error type if it fails. The deletes are idempotent, so two instances running the job do no harm.
+- `audit_events`: `python -m app.retention audit` (`make purge-audit` locally), run with the owner role, because the application role cannot delete audit rows. In production it is scheduled on the host (S4-6).
 
 ## Roles and permissions
 

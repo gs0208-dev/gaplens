@@ -153,3 +153,11 @@ async def delete_user(session: AsyncSession, user_id: uuid.UUID) -> None:
     """The foreign keys do the rest: the user's own rows cascade, llm_calls and audit_events
     keep their rows with the user id set to null (docs/database.md)."""
     await session.execute(delete(User).where(User.id == user_id))
+
+
+async def purge_expired_refresh_tokens(session: AsyncSession, *, before: datetime) -> int:
+    """A system job, so it is not scoped to an owner and returns only a count."""
+    result = await session.execute(
+        delete(RefreshToken).where(RefreshToken.expires_at < before).returning(RefreshToken.id)
+    )
+    return len(result.all())
