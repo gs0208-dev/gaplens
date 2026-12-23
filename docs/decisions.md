@@ -740,3 +740,43 @@ Consequences:
 Alternatives:
 - A React error boundary component around the layout: the router's own `errorElement` already catches render errors in routes, with less code.
 - Retrying every failed read: it would repeat 404s and 500s for no gain and delay the error screen.
+
+## ADR-056: Dark theme, the theme choice and the account menu (2026-12-23)
+
+Context: S4-5 asks for light and dark themes and a design review. Only light tokens existed. Tailwind's `dark:` variant still followed the OS media query, not the `.dark` class the design system names. The owner chose to follow the OS by default with a manual override, and one Account menu after the review found the top bar cut off at 360 px.
+Decision:
+- `tokens.css` has a `.dark` block with the same roles as light. Dark surfaces are cool grays, text colors are lighter, and the labels on `accent` and `danger` fills turn dark. A new `danger-foreground` token replaces `text-white` on the destructive button and badge, because white on the lighter dark-theme `danger` would fail. Every value was chosen with a contrast script using the WCAG luminance formula; the ratios are in `docs/design-system.md`. No light value changed.
+- `@custom-variant dark` makes `dark:` follow the class. The generated components' own `dark:` overrides were removed: the tokens already switch, and two sets of rules for one theme would drift.
+- The choice (System, Light, Dark) is UI state in a small Zustand store with zustand's own `persist` middleware, kept in `localStorage`. It is a display preference, not account data, so it does not belong on the server or under the "no server data in Zustand" rule. `useApplyTheme` sets `.dark` on `<html>` and listens to `prefers-color-scheme` while the choice is System.
+- The CSP allows no inline script, so nothing can set the class before the first paint. The page paints with the OS theme, and a saved override applies when the bundle runs. A user whose choice differs from the OS can see one flash; this is accepted rather than loosening `script-src`.
+- The signed-in top bar has one "Account" menu holding the email, the theme, "Delete account" and "Sign out". The previous four controls did not fit at 360 px. The menu is not modal, because a modal menu that closes while the dialog opens can leave the page inert. The delete dialog returns focus to the Account button, because the menu item that opened it no longer exists.
+- Found and fixed in the review:
+  - `bg-popover` was never mapped to a token, so menus had no background.
+  - The workspace panes are force-mounted, and Radix does not hide a force-mounted pane, so Report and Chat overlapped. Each pane now hides itself by `data-state`.
+  - The inactive tab label was `foreground` at 60% opacity (4.45:1); it is now `foreground-muted`.
+  - Dialog headers were centered on small screens; they are now left-aligned.
+  - Animation classes for the uninstalled tw-animate-css plugin were removed.
+Consequences:
+- Checked with headless Chrome screenshots at 360 and 1440 px in both themes: no horizontal overflow on any screen.
+- Two existing tests now reach Sign out and Delete account through the Account menu; what they assert is unchanged.
+Alternatives:
+- OS setting only: less code, but no way to choose per app.
+- A blocking inline script for the first paint: needs a CSP hash or `unsafe-inline`, which the security rules avoid.
+- Icon-only buttons with tooltips on narrow screens: three icons with hidden names on mobile, and two layouts to keep in step.
+
+## ADR-057: axe-core in the test suite (2026-12-23)
+
+Context: S4-5. The tests checked roles and labels by hand, and ADR-030 left an accessibility lint plugin for S4-5. The owner chose `axe-core` in Vitest and no lint plugin.
+Decision:
+- `axe-core` 4.14.1 as a dev dependency (no runtime dependency, no transitive packages). `src/test/axe.ts` runs it over the whole document, so portaled dialogs and menus are included, and fails with each violation's rule, help text and element.
+- `color-contrast` is off, because jsdom does no layout and cannot compute colors. The computed token ratios in `docs/design-system.md` cover contrast.
+- Radix places menus in a portal at the end of `<body>`, outside the landmarks, as any floating layer must be. The portal is checked by every rule except `region` (a best-practice rule about content outside landmarks); the rest of the page is checked by all of them.
+- `src/app/accessibility.test.tsx` runs axe on every main screen in light and dark, and holds the keyboard tests.
+- The first run found one real issue: finding headings jumped from h2 to h4. The finding toggle now sits in an `h3`, the accordion pattern.
+Consequences:
+- axe catches missing names, invalid ARIA, heading order and duplicate ids. It does not judge reading order, wording or what a screen reader actually announces; that stays a manual pass, pending with the owner.
+- `npm audit` was clean for axe-core. While adding it, new advisories against vite (critical, dev server), parse5 (high) and semver (moderate) appeared. `npm audit fix` resolved them inside the existing ranges (vite 8.4.5), changing only the lock file.
+Alternatives:
+- `vitest-axe` or `jest-axe`: wrappers around the same engine, one more package for a 20-line helper.
+- `eslint-plugin-jsx-a11y`: static checks of JSX; the owner chose not to add it now.
+- Playwright with axe in a real browser: would also check contrast, but it means a browser download in CI and a new test layer.

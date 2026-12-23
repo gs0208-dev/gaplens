@@ -1,6 +1,7 @@
 import { screen } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { expectNoAxeViolations } from '@/test/axe'
 import { DOCUMENT_LIST, emptyDocumentList, stubApi } from '@/test/fetch'
 import { SIGNED_IN } from '@/test/fixtures'
 import { renderApp, resetClientState } from '@/test/render'
@@ -31,5 +32,6 @@ describe('a page that fails to render', () => {
       '/documents',
     )
     expect(screen.queryByText(/secret detail/)).not.toBeInTheDocument()
+    await expectNoAxeViolations()
   })
 })

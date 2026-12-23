@@ -1,6 +1,6 @@
 import { zodResolver } from '@hookform/resolvers/zod'
-import { Loader2, UserX } from 'lucide-react'
-import { useState } from 'react'
+import { Loader2 } from 'lucide-react'
+import { useState, type RefObject } from 'react'
 import { useForm } from 'react-hook-form'
 
 import {
@@ -11,7 +11,6 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
-  AlertDialogTrigger,
 } from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
 import {
@@ -30,9 +29,15 @@ import { FormErrorSummary } from './fields'
 import { useDeleteAccount } from './hooks'
 import { deleteAccountFormSchema, type DeleteAccountFormValues } from './schemas'
 
+interface Props {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  /** Opened from a menu whose item is gone when the dialog closes, so focus goes here. */
+  returnFocusTo: RefObject<HTMLElement | null>
+}
+
 /** Asks for the password, because deleting the account removes every document for good. */
-export function DeleteAccountDialog() {
-  const [open, setOpen] = useState(false)
+export function DeleteAccountDialog({ open, onOpenChange, returnFocusTo }: Props) {
   const [summary, setSummary] = useState<DescribedError | null>(null)
   const deletion = useDeleteAccount()
   const form = useForm<DeleteAccountFormValues>({
@@ -45,7 +50,7 @@ export function DeleteAccountDialog() {
       form.reset()
       setSummary(null)
     }
-    setOpen(next)
+    onOpenChange(next)
   }
 
   async function onSubmit(values: DeleteAccountFormValues) {
@@ -66,13 +71,12 @@ export function DeleteAccountDialog() {
 
   return (
     <AlertDialog open={open} onOpenChange={handleOpenChange}>
-      <AlertDialogTrigger asChild>
-        <Button variant="outline" size="sm">
-          <UserX aria-hidden="true" />
-          Delete account
-        </Button>
-      </AlertDialogTrigger>
-      <AlertDialogContent>
+      <AlertDialogContent
+        onCloseAutoFocus={(event) => {
+          event.preventDefault()
+          returnFocusTo.current?.focus()
+        }}
+      >
         <Form {...form}>
           <form onSubmit={form.handleSubmit(onSubmit)} noValidate className="space-y-4">
             <AlertDialogHeader>

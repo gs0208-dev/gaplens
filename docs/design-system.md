@@ -31,7 +31,7 @@ Reject a design or a pull request if any of these appear.
 
 ## Layout
 
-- App shell: left sidebar 240 px (collapsible below 1024 px), top bar 48 px, content area. Content max width 1120 px for lists and settings; the document workspace uses the full width.
+- App shell: a top bar of 48 px and the content area. No sidebar: the app has one destination (the documents) and the workspace is reached from it. The top bar holds the product name on the left and one "Account" menu on the right (email, theme, delete account, sign out), so it fits at 360 px. Content max width 1120 px for lists; the document workspace uses the full width.
 - Document workspace: two panes. Left, the document text with section labels and highlight on the cited quote. Right, tabs for Report and Chat; Report is selected when the workspace opens. Below 1024 px there is one row of tabs: Document, Report, Chat. Choosing a quote or a source on a narrow screen switches to the Document tab.
 - Spacing scale: 4, 8, 12, 16, 24, 32, 48 px (Tailwind `1, 2, 3, 4, 6, 8, 12`). Nothing else.
 - Responsive: usable at 360 px wide. No horizontal page scroll. Tables turn into stacked rows below 640 px.
@@ -41,7 +41,7 @@ Reject a design or a pull request if any of these appear.
 
 Defined once in `src/styles/tokens.css` as CSS variables and mapped in the Tailwind theme. Components use semantic names only.
 
-Neutral scale (cool gray) with one accent (a deep teal) keeps the tool serious and avoids the default blue and purple look. The light-theme values below were set in S1-7 so that the first screens could be built, and are reviewed once more with the dark theme in S4-5. They must meet the contrast targets below.
+Neutral scale (cool gray) with one accent (a deep teal) keeps the tool serious and avoids the default blue and purple look. The light values were set in S1-7 and rechecked in S4-5 with the dark theme; no light value changed. Ratios are computed with the WCAG relative-luminance formula, never judged by eye.
 
 | Token | Use |
 |---|---|
@@ -50,9 +50,9 @@ Neutral scale (cool gray) with one accent (a deep teal) keeps the tool serious a
 | `border`, `border-strong` | Dividers and input borders |
 | `accent`, `accent-foreground`, `accent-subtle` | Primary buttons, links, focus ring, selected state |
 | `severity-high`, `severity-medium`, `severity-low` | Finding severity (text, border and subtle background) |
-| `success`, `warning`, `danger`, `info` | Status messages and badges |
+| `success`, `warning`, `danger`, `danger-foreground`, `info` | Status messages and badges; `danger-foreground` is the label on a `danger` fill (destructive button) |
 
-Values in use (light theme, set in S1-7, provisional until S4-5). Only the tokens the screens use so far are defined; `warning` and `info` are added, with their contrast checked, in the story that first needs them. `danger`, `success` and the three `severity-*` colors (S3-6) are defined so far.
+Light theme. Only the tokens the screens use are defined; `warning` and `info` are added, with their contrast checked in both themes, in the story that first needs them.
 
 | Token | Value | Checked against |
 |---|---|---|
@@ -66,7 +66,8 @@ Values in use (light theme, set in S1-7, provisional until S4-5). Only the token
 | `accent` | `#0b6b6b` | link text and focus ring 5.9:1 to 6.3:1; button label (`accent-foreground`) 6.3:1 |
 | `accent-foreground` | `#ffffff` | label on `accent` |
 | `accent-subtle` | `#e1f1f0` | `accent` text on it 5.4:1 |
-| `danger` | `#b3261e` | text on `surface` 6.54:1, on `background` 6.15:1 |
+| `danger` | `#b3261e` | text on `surface` 6.54:1, on `background` 6.15:1, on `surface-muted` 5.77:1 |
+| `danger-foreground` | `#ffffff` | label on `danger` 6.54:1 (S4-5) |
 | `success` | `#17663a` | text on `surface` 7.00:1, on `background` 6.59:1, on `surface-muted` 6.18:1 (added in S2-8b for the Ready badge) |
 | `severity-high` | `#a4231b` | text on `surface` 7.41:1, `background` 6.97:1, `surface-muted` 6.54:1, `accent-subtle` 6.36:1 (S3-6) |
 | `severity-medium` | `#8a4f00` | text on `surface` 6.56:1, `background` 6.18:1, `surface-muted` 5.79:1, `accent-subtle` 5.64:1 (S3-6) |
@@ -78,7 +79,28 @@ Layout widths are theme sizes, not one-off values: `max-w-form` is 400 px and `m
 
 Contrast: body text at least 4.5:1, large text and UI boundaries at least 3:1, in light and dark themes. Check with a contrast tool; do not estimate by eye.
 
-Themes: light first, dark second, both driven by the same variables (`.dark` class). Do not ship a theme that has not been checked.
+Dark theme (S4-5). The same roles with lighter text colors on dark cool-gray surfaces; the labels on `accent` and `danger` fills turn dark. Every pair meets the same targets.
+
+| Token | Value | Checked against |
+|---|---|---|
+| `background` | `#0f141b` | `foreground` 15.31:1, `foreground-muted` 8.14:1, `accent` 7.77:1 |
+| `surface` | `#161c25` | `foreground` 14.18:1, `foreground-muted` 7.54:1, `accent` 7.19:1, `danger` 7.16:1 |
+| `surface-muted` | `#1f2733` | `foreground` 12.46:1, `foreground-muted` 6.63:1, `accent` 6.32:1 |
+| `foreground` | `#e6eaf0` | text on all surfaces, 10.99:1 on `accent-subtle` |
+| `foreground-muted` | `#a3adbb` | secondary text, 6.63:1 or more |
+| `border` | `#2c3542` | dividers (decorative) |
+| `border-strong` | `#6e7b8e` | input borders: 4.30:1 on `background`, 3.98:1 on `surface`, 3.50:1 on `surface-muted` |
+| `accent` | `#4fb8b1` | links and focus ring 6.32:1 to 7.77:1, 5.57:1 on `accent-subtle` |
+| `accent-foreground` | `#0b1418` | label on `accent` 7.83:1 |
+| `accent-subtle` | `#123533` | selected and hover background |
+| `danger` | `#f28b82` | text 6.30:1 to 7.74:1 |
+| `danger-foreground` | `#1c0d0c` | label on `danger` 7.90:1 |
+| `success` | `#5fc98f` | text 7.33:1 to 9.01:1 |
+| `severity-high` | `#f4948b` | text 5.97:1 to 8.32:1 |
+| `severity-medium` | `#e3a95c` | text 6.38:1 to 8.89:1 |
+| `severity-low` | `#93b4ea` | text 6.29:1 to 8.76:1 |
+
+Themes: both are driven by the same variables, switched by the `.dark` class on `<html>`. The choice is System (follows the OS), Light or Dark, in the Account menu and on the sign-in pages, and is kept in `localStorage` (ADR-056). Do not ship a theme that has not been checked. Text is never drawn with an opacity over a token: the inactive tab label used `foreground` at 60% (4.45:1, below target) and now uses `foreground-muted`.
 
 ## Typography
 
@@ -120,7 +142,7 @@ Rules:
 | Document workspace | Header with title and status; left document pane; right tabs Report and Chat |
 | Report tab | Summary, counts by severity, filter by kind and severity, findings list. Each finding: title, kind and severity badges, description, evidence quotes with section labels (click scrolls and highlights in the document pane), suggested client question with copy button, status control (open, confirmed, dismissed). Details below, under Report tab |
 | Chat tab | Message list (a live region), input at the bottom, answers with numbered sources (section label and quote) that mark and scroll to the section in the document pane; not-found answers styled as a neutral note; the last conversation is restored on open; "New conversation" starts another. Errors stay inline with the request id and a retry |
-| Settings | Account email, sign out, delete account (AlertDialog) |
+| Account menu | In the top bar: the email, the theme (System, Light, Dark), "Delete account" (AlertDialog with a password field), "Sign out". No separate Settings screen while there is nothing else to set |
 
 ## Report tab
 
@@ -145,7 +167,7 @@ Decided in S3-6 (ADR-047).
 - Empty: one plain sentence and the next action.
 - Error: what happened, what to do, the request id in small text, a retry button where it makes sense.
 - Long content: truncate with an expand control; never break the layout.
-- Offline or failed network: banner at the top, actions disabled with a reason.
+- Server unreachable: when the session check gets no answer, a full page says the server cannot be reached, with "Try again" (ADR-055). A failed read is retried twice before its inline error shows. A page that fails to render shows the route error page with "Reload page".
 
 ## Copy
 
@@ -157,8 +179,8 @@ Decided in S3-6 (ADR-047).
 
 ## Motion
 
-- 150 ms ease-out for opening and closing menus, dialogs and accordions. No bounce, no parallax, no auto-playing animation.
-- Respect `prefers-reduced-motion`: remove transitions that move content.
+- Menus, dialogs and accordions open and close without animation (S4-5): the generated components carried animation classes for a plugin that is not installed, and they were removed rather than adding a dependency for decoration. Color transitions on hover stay; they move nothing.
+- No bounce, no parallax, no auto-playing animation. The loading skeleton pulses only when the user allows motion (`motion-safe`); the spinner inside a busy button stays, because it is the state signal.
 
 ## Accessibility
 
@@ -168,6 +190,22 @@ Decided in S3-6 (ADR-047).
 - Chat answers are announced through an `aria-live="polite"` region.
 - Form errors are linked to fields with `aria-describedby`.
 - Test with keyboard only and with a screen reader before Sprint 4 sign-off.
+- Automated: axe-core runs in the Vitest suite on every main screen, in light and dark (`src/app/accessibility.test.tsx`). Contrast is not part of it, because jsdom does no layout; the token tables above are the contrast check.
+
+## S4-5 review (2026-12-23)
+
+Checked against the definition of done below, with axe and keyboard tests in the suite and headless Chrome screenshots at 360 and 1440 px in both themes.
+
+| Screen | Result |
+|---|---|
+| Sign in, Register | Pass. Theme menu added; axe clean in both themes |
+| Documents list, actions menu, upload dialog | Pass after fixes: the actions menu had no background (`popover` was not mapped to a token); dialog headers were centered below 640 px and are now left-aligned |
+| Document workspace | Pass after fixes: the force-mounted panes were never hidden, so Report and Chat overlapped from 1024 px up and all three panes stacked below it (since S3-6, not seen until a browser check); an empty band under the tabs; finding titles now sit in an `h3`, so headings go h2, h3, h4 |
+| Chat tab | Pass. Not-found answer is a neutral note; sources are buttons |
+| Top bar | Pass after fix: at 360 px Delete account and Sign out were cut off; one Account menu replaces the three buttons |
+| Not found, route error, server unreachable | Pass; axe clean |
+| Keyboard | Pass in tests: account menu and theme by keyboard, delete account reached with the arrow keys, focus returns to the trigger after a menu or dialog closes, upload dialog opens with Enter and closes with Escape, a finding expands with Space and Tab reaches its quote |
+| Screen reader | Pending, the owner's pass. Steps: with NVDA (Firefox) or VoiceOver (Safari), sign in, upload a file and hear the status change, open the workspace, expand a finding and hear its heading and badges, ask a question and hear the answer announced from the live region, open the Account menu and delete-account dialog and hear the title and the password error |
 
 ## Definition of done for a screen
 

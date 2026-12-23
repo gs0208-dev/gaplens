@@ -15,7 +15,8 @@ type Routes = Parameters<typeof stubApi>[0]
 async function openDialog(routes: Routes) {
   const fake = stubApi({ ...SIGNED_IN, [DOCUMENT_LIST]: emptyDocumentList, ...routes })
   const page = renderApp('/documents')
-  await page.user.click(await screen.findByRole('button', { name: 'Delete account' }))
+  await page.user.click(await screen.findByRole('button', { name: 'Account' }))
+  await page.user.click(await screen.findByRole('menuitem', { name: 'Delete account' }))
   const dialog = await screen.findByRole('alertdialog', { name: 'Delete your account?' })
   return { fake, dialog, ...page }
 }

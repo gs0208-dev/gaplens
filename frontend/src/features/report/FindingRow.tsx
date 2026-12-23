@@ -36,33 +36,36 @@ export function FindingRow({ documentId, finding, selectedQuote, onSelectQuote }
 
   return (
     <li className="border-b last:border-b-0">
-      <button
-        type="button"
-        aria-expanded={expanded}
-        aria-controls={detailsId}
-        onClick={() => setExpanded(!expanded)}
-        className="flex w-full items-start gap-2 py-3 text-left focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-none"
-      >
-        {expanded ? (
-          <ChevronDown aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
-        ) : (
-          <ChevronRight aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
-        )}
-        <span className="flex min-w-0 flex-1 flex-col gap-1">
-          <span className="flex flex-wrap items-center gap-2">
-            <SeverityBadge severity={finding.severity} />
-            <KindBadge kind={finding.kind} />
-            {finding.review_status !== 'open' && (
-              <span className="text-xs text-muted-foreground">
-                {REVIEW_LABELS[finding.review_status]}
-              </span>
-            )}
+      {/* The accordion pattern: a heading holds the toggle, so h2 Report, h3 finding, h4 parts. */}
+      <h3>
+        <button
+          type="button"
+          aria-expanded={expanded}
+          aria-controls={detailsId}
+          onClick={() => setExpanded(!expanded)}
+          className="flex w-full items-start gap-2 py-3 text-left focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-none"
+        >
+          {expanded ? (
+            <ChevronDown aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+          ) : (
+            <ChevronRight aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+          )}
+          <span className="flex min-w-0 flex-1 flex-col gap-1">
+            <span className="flex flex-wrap items-center gap-2">
+              <SeverityBadge severity={finding.severity} />
+              <KindBadge kind={finding.kind} />
+              {finding.review_status !== 'open' && (
+                <span className="text-xs text-muted-foreground">
+                  {REVIEW_LABELS[finding.review_status]}
+                </span>
+              )}
+            </span>
+            <span className={cn('font-medium break-words', dismissed && 'text-muted-foreground')}>
+              {finding.title}
+            </span>
           </span>
-          <span className={cn('font-medium break-words', dismissed && 'text-muted-foreground')}>
-            {finding.title}
-          </span>
-        </span>
-      </button>
+        </button>
+      </h3>
       {expanded && (
         <div id={detailsId} className="space-y-4 pb-4 pl-6">
           <p className="break-words whitespace-pre-wrap">{finding.description}</p>

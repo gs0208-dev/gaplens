@@ -136,8 +136,10 @@ export function DocumentPage() {
       </div>
       <Tabs value={pane} onValueChange={changePane} className="gap-4">
         {/* One grid for both widths. Below 1024 px the tabs show one pane at a time; from 1024 px
-            up the document is always on the left and the tabs choose the right pane. */}
-        <div className="grid gap-4 lg:grid-cols-2 lg:gap-x-6">
+            up the document is always on the left and the tabs choose the right pane. The panes
+            stay mounted (forceMount keeps chat drafts and scroll), and Radix does not hide a
+            force-mounted pane, so an inactive one is hidden by its data-state. */}
+        <div className="grid gap-4 lg:grid-cols-2 lg:grid-rows-[auto_1fr] lg:gap-x-6">
           <TabsList className="lg:col-start-2 lg:row-start-1">
             <TabsTrigger value="document" className="lg:hidden">
               Document
@@ -148,7 +150,7 @@ export function DocumentPage() {
           <TabsContent
             value="document"
             forceMount
-            className="lg:col-start-1 lg:row-span-2 lg:row-start-1 lg:block! lg:max-h-[75vh] lg:overflow-y-auto"
+            className="data-[state=inactive]:hidden lg:col-start-1 lg:row-span-2 lg:row-start-1 lg:block! lg:max-h-[75vh] lg:overflow-y-auto"
           >
             <h2 className="mb-3 hidden text-xl font-semibold lg:block">Document</h2>
             {text}
@@ -157,7 +159,7 @@ export function DocumentPage() {
             value="report"
             forceMount
             className={cn(
-              'lg:col-start-2 lg:row-start-2 lg:max-h-[75vh] lg:overflow-y-auto',
+              'data-[state=inactive]:hidden lg:col-start-2 lg:row-start-2 lg:max-h-[75vh] lg:overflow-y-auto',
               pane === 'document' && side === 'report' && 'lg:block!',
             )}
           >
@@ -174,7 +176,7 @@ export function DocumentPage() {
             value="chat"
             forceMount
             className={cn(
-              'lg:col-start-2 lg:row-start-2 lg:max-h-[75vh]',
+              'data-[state=inactive]:hidden lg:col-start-2 lg:row-start-2 lg:max-h-[75vh]',
               pane === 'document' && side === 'chat' && 'lg:block!',
             )}
           >

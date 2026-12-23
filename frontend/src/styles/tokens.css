@@ -1,10 +1,7 @@
 /*
- * Design tokens from docs/design-system.md, light theme only.
- *
- * The values are provisional: they were chosen to pass the contrast targets (body text 4.5:1,
- * UI boundaries and the focus ring 3:1, computed, not judged by eye) and are reviewed again with
- * the dark theme in S4-5. Status and severity colors are added in the stories that use them, so
- * that no color ships unchecked.
+ * Design tokens from docs/design-system.md, light and dark. Every pair meets the contrast targets
+ * (text 4.5:1, UI boundaries and the focus ring 3:1), computed, not judged by eye; the ratios are
+ * in the doc. A color is added only with its contrast checked in both themes.
  */
 
 /* Self-hosted fonts, so the page makes no third-party requests (docs/security.md). */
@@ -14,6 +11,8 @@
 @import '@fontsource/ibm-plex-mono/latin-400.css';
 
 :root {
+  color-scheme: light;
+
   --background: #f7f8fa;
   --surface: #ffffff;
   --surface-muted: #eef1f5;
@@ -29,10 +28,38 @@
   --accent-subtle: #e1f1f0;
 
   --danger: #b3261e;
+  --danger-foreground: #ffffff;
   --success: #17663a;
 
   /* Finding severity, for badge text and border. All at least 5.6:1 on every surface. */
   --severity-high: #a4231b;
   --severity-medium: #8a4f00;
   --severity-low: #36598c;
+}
+
+/* Same roles, lighter text colors on dark surfaces; labels on accent and danger turn dark. */
+.dark {
+  color-scheme: dark;
+
+  --background: #0f141b;
+  --surface: #161c25;
+  --surface-muted: #1f2733;
+
+  --foreground: #e6eaf0;
+  --foreground-muted: #a3adbb;
+
+  --border: #2c3542;
+  --border-strong: #6e7b8e;
+
+  --accent: #4fb8b1;
+  --accent-foreground: #0b1418;
+  --accent-subtle: #123533;
+
+  --danger: #f28b82;
+  --danger-foreground: #1c0d0c;
+  --success: #5fc98f;
+
+  --severity-high: #f4948b;
+  --severity-medium: #e3a95c;
+  --severity-low: #93b4ea;
 }

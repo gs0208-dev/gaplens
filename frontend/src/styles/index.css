@@ -1,6 +1,9 @@
 @import 'tailwindcss';
 @import './tokens.css';
 
+/* dark: utilities follow the .dark class on <html>, which the theme setting controls. */
+@custom-variant dark (&:where(.dark, .dark *));
+
 /*
  * Maps the design-system tokens to the names the shadcn/ui components use, so components added
  * later work without editing. Read the left side as the Tailwind class, the right side as the
@@ -9,12 +12,15 @@
  *   bg-accent                           -> accent-subtle (shadcn uses "accent" for hover and selected)
  *   border-input                        -> border-strong (field borders must reach 3:1)
  *   bg-destructive, text-destructive    -> danger
+ *   bg-popover                          -> surface (menus)
  */
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-surface: var(--surface);
   --color-surface-foreground: var(--foreground);
+  --color-popover: var(--surface);
+  --color-popover-foreground: var(--foreground);
 
   --color-primary: var(--accent);
   --color-primary-foreground: var(--accent-foreground);
@@ -25,6 +31,7 @@
   --color-accent: var(--accent-subtle);
   --color-accent-foreground: var(--foreground);
   --color-destructive: var(--danger);
+  --color-destructive-foreground: var(--danger-foreground);
   --color-success: var(--success);
   --color-severity-high: var(--severity-high);
   --color-severity-medium: var(--severity-medium);

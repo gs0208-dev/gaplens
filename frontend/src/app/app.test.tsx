@@ -23,10 +23,11 @@ describe('restoring the session on load', () => {
   it('shows the signed-in page when the refresh cookie is still good', async () => {
     const fake = stubApi({ [DOCUMENT_LIST]: emptyDocumentList, [REFRESH]: () => tokenResponse() })
 
-    renderApp('/documents')
+    const { user } = renderApp('/documents')
 
     expect(await screen.findByRole('heading', { name: 'Documents' })).toBeInTheDocument()
-    expect(screen.getByText(USER.email)).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Account' }))
+    expect(await screen.findByText(USER.email)).toBeInTheDocument()
     // StrictMode runs the start-up effect twice. One request must still be enough.
     expect(fake.to('/api/v1/auth/refresh')).toHaveLength(1)
   })
@@ -155,7 +156,8 @@ describe('signing out', () => {
     })
     const { user } = renderApp('/documents')
 
-    await user.click(await screen.findByRole('button', { name: 'Sign out' }))
+    await user.click(await screen.findByRole('button', { name: 'Account' }))
+    await user.click(await screen.findByRole('menuitem', { name: 'Sign out' }))
 
     expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeInTheDocument()
     expect(fake.to('/api/v1/auth/logout')).toHaveLength(1)
@@ -171,7 +173,8 @@ describe('signing out', () => {
     })
     const { user } = renderApp('/documents')
 
-    await user.click(await screen.findByRole('button', { name: 'Sign out' }))
+    await user.click(await screen.findByRole('button', { name: 'Account' }))
+    await user.click(await screen.findByRole('menuitem', { name: 'Sign out' }))
 
     await waitFor(() => expect(useAuthStore.getState().accessToken).toBeNull())
     expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeInTheDocument()
